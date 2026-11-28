@@ -13,8 +13,19 @@ async function init(){
  const suivis=new Set(d.suivis.map(x=>x.numero));
  $('t-prov').innerHTML=m.province?(d.deputes_province.length?`<div class="grid">${d.deputes_province.map(x=>dep(x,suivis.has(x.numero))).join('')}</div>`:'<p>Aucun député dans votre province pour le moment.</p>'):'<p>Aucune province renseignée sur votre profil.</p>';
  $('t-suivis').innerHTML=d.suivis.length?`<div class="grid">${d.suivis.map(x=>dep(x,true)).join('')}</div>`:'<p>Vous ne suivez encore aucun député. Découvrez-les dans <a href="deputes.html" style="color:var(--blue);font-weight:700">la liste des députés</a>.</p>';
- try{const f=await api('/api/defis');$('t-defis').innerHTML=f.defis.map(x=>`<div class="defi-item"><b>${String(x.n).padStart(2,'0')}</b><div><h3>${esc(x.titre)}</h3><p>${esc(x.texte)}</p></div></div>`).join('');
-  $('t-chemin').innerHTML=f.chemin.map(p=>`<p style="margin-bottom:14px">${esc(p)}</p>`).join('')}
+ try {
+  const { defis, chemin } = await api('/api/defis');
+  const illustrations = {
+   2: { file: 'paix', alt: 'Illustration pour la paix au Congo' },
+   5: { file: 'enfants', alt: 'Illustration sur l’avenir des enfants congolais' },
+   21: { file: 'peuple', alt: 'Illustration sur le peuple congolais' }
+  };
+  $('t-defis').innerHTML = defis.map(defi => {
+   const image = illustrations[defi.n];
+   const illustration = image ? `<img class="defi-illustration" src="public/images/${image.file}.svg" alt="${image.alt}" loading="lazy">` : '';
+   return `<div class="defi-item"><b>${String(defi.n).padStart(2, '0')}</b><div><h3>${esc(defi.titre)}</h3><p>${esc(defi.texte)}</p>${illustration}</div></div>`;
+  }).join('');
+  $('t-chemin').innerHTML=chemin.map(p=>`<p style="margin-bottom:14px">${esc(p)}</p>`).join('')}
  catch(e){$('t-defis').innerHTML=`<div class="card lock"><div class="ico"><i class="fa-solid fa-lock"></i></div><h3>Défis réservés aux membres validés</h3><p>${esc(e.message)}</p></div>`}
 }
 document.addEventListener('click',async e=>{

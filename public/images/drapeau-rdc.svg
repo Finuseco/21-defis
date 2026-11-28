@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" role="img" aria-labelledby="titre">
+  <title>Drapeau de la République démocratique du Congo</title>
+  <path fill="#007fff" d="M0 0h900v600H0z"/>
+  <path stroke="#f7d618" stroke-width="100" d="M0 600 900 0"/>
+  <path stroke="#ce1021" stroke-width="66" d="M0 600 900 0"/>
+  <path fill="#f7d618" d="m150 38 21 65h68l-55 40 21 65-55-40-55 40 21-65-55-40h68z"/>
+</svg>

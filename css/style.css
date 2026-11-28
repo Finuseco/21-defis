@@ -224,3 +224,29 @@ table.t{width:100%;border-collapse:collapse;font-size:14px;background:#fff}.t th
 table.tb{width:100%;border-collapse:collapse;font-size:14px}table.tb th,table.tb td{padding:9px 8px;border-bottom:1px solid var(--border);text-align:left}table.tb th{color:var(--muted);font-weight:700;font-size:12.5px}
 .prog{height:8px;background:#e3e8f7;border-radius:9px;overflow:hidden}.prog i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),#f7d618)}
 @media(max-width:960px){.kpis{grid-template-columns:1fr 1fr}}
+
+/* Drapeau national et frise des présidents */
+.national-hero {
+  background: linear-gradient(100deg, var(--navy) 48%, rgba(11, 26, 82, .74) 78%, rgba(11, 26, 82, .2)),
+    url("../public/images/drape-congolais.webp") right center / auto 110% no-repeat, var(--navy-3);
+}
+.national-hero::after {
+  background: linear-gradient(115deg, #007fff 66%, #f7d618 66% 67%, #ce1021 67% 88%, #f7d618 88% 89%, #007fff 89%);
+}
+.rdc-flag-small { align-self: center; flex: none; border-radius: 3px; }
+.national-emblem .hero-logo { width: min(250px, 55vw); }
+.national-heading { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
+.rdc-flag-panel { width: clamp(64px, 14vw, 150px); height: auto; flex: none; border-radius: 6px; box-shadow: 0 10px 24px #0004; }
+.pres { margin: 0; scroll-margin-top: 24px; }
+.pres:target { outline: 3px solid var(--blue); outline-offset: 3px; }
+.pres figcaption { border-top: 4px solid #007fff; }
+.pres:nth-child(3n+2) figcaption { border-top-color: #f7d618; }
+.pres:nth-child(3n) figcaption { border-top-color: #ce1021; }
+.pres figcaption p { margin-top: 9px; font-size: .875rem; line-height: 1.5; }
+.defi-item .defi-illustration { width: 100%; max-width: 420px; margin-top: 14px; border-radius: 12px; }
+@media (max-width: 600px) {
+  .national-hero { background-position: right center; }
+  .national-heading { gap: 12px; }
+  .pres figcaption { padding: 12px; }
+  .pres h3 { overflow-wrap: anywhere; }
+}
