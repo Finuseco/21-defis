@@ -1,27 +1,297 @@
-const $=id=>document.getElementById(id);let rows=[],arts=[];
-async function A(p,b){const r=await fetch(p,{method:b?'POST':'GET',headers:{'x-admin-token':sessionStorage.getItem('adm')||'','Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});const j=await r.json();if(!r.ok)throw new Error(j.error);return j}
-const age=d=>{const b=new Date(d),n=new Date();let a=n.getFullYear()-b.getFullYear();if(n<new Date(n.getFullYear(),b.getMonth(),b.getDate()))a--;return a};
-const PT={carte_electeur:'Carte d’électeur',carte_identite:'Carte d’identité',passeport:'Passeport',permis:'Permis'};
-const gsel=m=>`<select data-g="${m.numero}">${Object.entries(GRADE).map(([k,v])=>`<option value="${k}"${m.grade===k?' selected':''}>${v}</option>`).join('')}</select>`;
-async function load(){$('err').textContent='';
- try{rows=await A('/api/admin/membres');const c=await A('/api/admin/candidatures');arts=await A('/api/admin/articles');
- $('cnt').textContent='('+rows.length+')';
- $('tm').innerHTML='<tr><th>N°</th><th>Identité</th><th>Contact</th><th>Lieu</th><th>Pièce</th><th>Grade</th><th>Statut</th><th></th></tr>'+rows.map(m=>`<tr><td><b>${m.numero}</b></td><td>${esc(m.prenom)} ${esc(m.postnom||'')} ${esc(m.nom)}<br><small>${age(m.date_naissance)} ans</small></td><td>${esc(m.email)}<br>${esc(m.telephone)}</td><td>${esc(m.province)}<br>${esc(m.region||'')}${m.ville?' · '+esc(m.ville):''}</td><td>${PT[m.piece_type]||''}<br><small>${esc(m.piece_masque)}</small><br><button class="btn btn-outline sm" data-p="${m.numero}">Voir la pièce</button></td><td>${gsel(m)}${m.grade!=='membre'?`<br><button class="btn btn-outline sm" data-w="${m.numero}" style="margin-top:6px">Portefeuille</button>`:''}</td><td>${esc(m.statut)}</td><td><button class="btn btn-primary sm" data-n="${m.numero}" data-s="valide">Valider</button> <button class="btn btn-outline sm" data-n="${m.numero}" data-s="refuse">Refuser</button></td></tr>`).join('');
- $('tc').innerHTML='<tr><th>Membre</th><th>Mandat / province / secteur</th><th>Profil</th><th>Motivation</th><th>Statut</th><th></th></tr>'+c.map(x=>`<tr><td>${x.numero}<br>${esc(x.prenom)} ${esc(x.nom)}<br>${esc(x.email)}</td><td>${x.type_mandat==='national'?'National':'Provincial'}<br>${esc(x.province)}<br>${esc(x.secteur)}</td><td>${esc(x.profession)}</td><td>${esc(x.motivation)}</td><td>${esc(x.statut)}</td><td><button class="btn btn-primary sm" data-c="${x.id}" data-s="retenue">Retenir (devient député)</button> <button class="btn btn-outline sm" data-c="${x.id}" data-s="refusee">Refuser</button></td></tr>`).join('');
- $('ta').innerHTML='<tr><th>Titre</th><th>Catégorie</th><th>Statut</th><th></th></tr>'+arts.map(a=>`<tr><td>${esc(a.titre)}</td><td>${esc(a.categorie)}</td><td>${a.publie?'Publié':'Brouillon'}</td><td><button class="btn btn-outline sm" data-e="${a.id}">Modifier</button> <button class="btn btn-outline sm" data-x="${a.id}">Supprimer</button></td></tr>`).join('');
- }catch(e){$('err').textContent=e.message}}
-document.addEventListener('click',async e=>{try{
- const pb=e.target.closest('button[data-p]');if(pb){const n=pb.dataset.p;const d=await A('/api/admin/membre-detail?numero='+n);const r=await fetch('/api/admin/piece?numero='+n,{headers:{'x-admin-token':sessionStorage.getItem('adm')||''}});if(!r.ok)throw new Error('Pièce introuvable');const bl=await r.blob(),u=URL.createObjectURL(bl);
-  $('pv').style.display='block';$('pv-i').innerHTML=`<p><b>${esc(d.prenom)} ${esc(d.postnom||'')} ${esc(d.nom)}</b> — ${d.age} ans — n° de pièce : <b>${esc(d.piece_numero)}</b> (${PT[d.piece_type]||''})</p>`+(bl.type==='application/pdf'?`<iframe src="${u}" style="width:100%;height:520px;border:0"></iframe>`:`<img src="${u}" style="max-width:100%;border-radius:10px">`);scrollTo(0,$('pv').offsetTop);return}
- const wb=e.target.closest('button[data-w]');if(wb){const usd=prompt('Ajuster le solde en $ (ex. 10 ou -5, 0 pour aucun) :','0');if(usd===null)return;const sms=prompt('Crédits SMS à ajouter (négatif pour retirer) :','0');const em=prompt('Crédits e-mail à ajouter :','0');await A('/api/admin/portefeuille/ajuster',{numero:+wb.dataset.w,usd:+usd||0,sms:+sms||0,email:+em||0});alert('Portefeuille ajusté.');return}
- const b=e.target.closest('button[data-s]');if(b){await A(b.dataset.n?'/api/admin/membre':'/api/admin/candidature',b.dataset.n?{numero:+b.dataset.n,statut:b.dataset.s}:{id:+b.dataset.c,statut:b.dataset.s});load();return}
- const x=e.target.closest('button[data-x]');if(x&&confirm('Supprimer cet article ?')){await A('/api/admin/article/supprimer',{id:+x.dataset.x});load();return}
- const m=e.target.closest('button[data-e]');if(m){const a=arts.find(z=>z.id==m.dataset.e);$('aid').value=a.id;$('at').value=a.titre;$('ac').value=a.categorie;$('ai').value=a.image||'';$('ar').value=a.resume||'';$('ax').value=a.contenu;$('ap').checked=!!a.publie;scrollTo(0,$('af').offsetTop)}
-}catch(x){$('err').textContent=x.message}});
-document.addEventListener('change',async e=>{const s=e.target.closest('select[data-g]');if(!s)return;try{const m=rows.find(r=>r.numero==s.dataset.g);await A('/api/admin/grade',{numero:+s.dataset.g,grade:s.value,province:m.province||undefined});load()}catch(x){$('err').textContent=x.message}});
-$('af').addEventListener('submit',async e=>{e.preventDefault();try{await A('/api/admin/article',{id:+$('aid').value||undefined,titre:$('at').value,categorie:$('ac').value,image:$('ai').value,resume:$('ar').value,contenu:$('ax').value,publie:$('ap').checked});$('af').reset();$('aid').value='';load()}catch(x){$('err').textContent=x.message}});
-$('anew').onclick=()=>{$('af').reset();$('aid').value=''};
-$('go').onclick=()=>{sessionStorage.setItem('adm',$('tok').value);load()};
-$('csv').onclick=()=>{const h=['numero','prenom','postnom','nom','date_naissance','email','telephone','pays','province','region','ville','piece_type','piece_masque','grade','statut','cree_le'];const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
- const t=[h.join(',')].concat(rows.map(r=>h.map(k=>q(r[k])).join(','))).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+t],{type:'text/csv'}));a.download='membres-21defis.csv';a.click()};
-if(sessionStorage.getItem('adm'))load();
+const $ = id => document.getElementById(id);
+const date = value => value ? new Date(value).toLocaleString('fr-CD', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+const number = value => Number(value || 0).toLocaleString('fr-CD');
+const labels = {
+  administrateur: 'Administrateur', redacteur: 'Rédacteur', valide: 'Validé', refuse: 'Refusé',
+  en_attente: 'En attente', suspendu: 'Suspendu', bloque: 'Bloqué', supprime: 'Supprimé',
+  retenue: 'Retenue', refusee: 'Refusée', brouillon: 'Brouillon', en_cours: 'En cours',
+  terminee: 'Terminée', annulee: 'Annulée', reussi: 'Réussi', echoue: 'Échoué'
+};
+const pieces = { carte_electeur: 'Carte d’électeur', carte_identite: 'Carte d’identité', passeport: 'Passeport', permis: 'Permis' };
+const sections = [...document.querySelectorAll('.admin-section')];
+const nav = [...document.querySelectorAll('[data-section]')];
+let members = [];
+let memberPage = 1;
+let memberSearchTimer;
+let articles = [];
+let active;
+let loadId = 0;
+let account;
+let pieceUrl;
+
+function hidePiece() {
+  if (pieceUrl) URL.revokeObjectURL(pieceUrl);
+  pieceUrl = null;
+  $('pv-i').replaceChildren();
+  $('pv').style.display = 'none';
+}
+
+function showLogin() {
+  loadId++;
+  account = null;
+  members = [];
+  memberPage = 1;
+  clearTimeout(memberSearchTimer);
+  articles = [];
+  hidePiece();
+  $('af').reset();
+  $('aid').value = '';
+  document.querySelectorAll('.admin-section table, #admin-totals').forEach(node => node.replaceChildren());
+  $('admin-account').textContent = '';
+  $('cnt').textContent = '';
+  $('member-filter').value = '';
+  $('admin-space').hidden = true;
+  $('admin-login').hidden = false;
+}
+
+function error(problem) {
+  if (problem.status === 401 && account) showLogin();
+  $('err').textContent = problem.message;
+}
+
+function table(id, headers, rows) {
+  $(id).innerHTML = '<thead><tr>' + headers.map(value => `<th scope="col">${esc(value)}</th>`).join('') +
+    '</tr></thead><tbody>' + (rows.length ? rows.join('') : `<tr><td colspan="${headers.length}">Aucun résultat.</td></tr>`) + '</tbody>';
+}
+
+const row = values => '<tr>' + values.map(value => `<td>${esc(value)}</td>`).join('') + '</tr>';
+const button = (label, data) => '<button type="button" class="btn btn-outline sm" ' +
+  Object.entries(data).map(([key, value]) => `data-${key}="${esc(value)}"`).join(' ') + `>${esc(label)}</button>`;
+
+function dashboard(d) {
+  const tiles = {
+    membres: 'Membres validés', deputes: 'Députés', provinces: 'Provinces', abonnes: 'Abonnements actifs',
+    en_attente: 'Adhésions en attente', restreints: 'Comptes restreints', articles: 'Articles publiés'
+  };
+  $('admin-totals').innerHTML = Object.entries(tiles).map(([key, text]) =>
+    `<div class="kpi"><b>${number(d.total[key])}</b><span>${text}</span></div>`).join('');
+  table('admin-provinces', ['Province', 'Membres', 'Députés', 'Abonnements'],
+    d.provinces.map(p => row([p.province, number(p.membres), number(p.deputes), number(p.abonnes)])));
+  table('admin-evolution', ['Mois', 'Inscriptions', 'Abonnements', 'Publications'],
+    d.evolution.map(p => row([p.mois, number(p.inscriptions), number(p.abonnements), number(p.publications)])));
+  table('admin-profiles', ['Profil', 'Grade', 'Province', 'État', 'Abonnés', 'Nouveaux sur 30 j'],
+    d.profils.map(p => row([`${p.prenom} ${p.nom} · ${p.numero}`, GRADE[p.grade], p.province || '—', labels[p.statut], number(p.abonnes), number(p.abonnes_30j)])));
+  table('admin-journal', ['Date', 'Compte', 'Action', 'Cible'],
+    d.journal.map(a => row([date(a.cree_le), a.acteur, a.action, a.cible || '—'])));
+  table('admin-activity', ['Activité', 'État', 'Total'],
+    d.activites.map(a => row([a.type, labels[a.statut] || a.statut, number(a.total)])));
+}
+
+function renderMembers(data) {
+  members = data.rows;
+  memberPage = data.page;
+  const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
+  $('cnt').textContent = `(${number(data.total)})`;
+  $('member-page').textContent = `Page ${number(memberPage)} sur ${number(pages)}`;
+  $('member-prev').disabled = memberPage <= 1;
+  $('member-next').disabled = memberPage >= pages;
+  table('tm', ['N°', 'Identité', 'Contact', 'Province', 'Pièce', 'Grade', 'État', 'Actions'], members.map(m => {
+    const removed = m.statut === 'supprime';
+    const restricted = ['suspendu', 'bloque'].includes(m.statut);
+    const grade = removed ? esc(GRADE[m.grade]) : `<select aria-label="Grade du membre ${esc(m.numero)}" data-grade="${esc(m.numero)}">` +
+      Object.entries(GRADE).map(([key, text]) => `<option value="${key}"${m.grade === key ? ' selected' : ''}>${text}</option>`).join('') + '</select>';
+    let actions = '';
+    if (!removed) {
+      if (restricted) actions += button('Rétablir', { member: m.numero, action: 'retablir' });
+      else actions += button('Valider', { member: m.numero, status: 'valide' }) + button('Refuser', { member: m.numero, status: 'refuse' });
+      if (m.statut !== 'suspendu') actions += button('Suspendre', { member: m.numero, action: 'suspendu' });
+      if (m.statut !== 'bloque') actions += button('Bloquer', { member: m.numero, action: 'bloque' });
+      actions += button('Supprimer le compte', { member: m.numero, action: 'supprime' });
+      if (m.grade !== 'membre') actions += button('Portefeuille', { wallet: m.numero });
+    }
+    return `<tr><td>${esc(m.numero)}</td><td>${esc([m.prenom,m.postnom,m.nom].filter(Boolean).join(' '))}</td>
+      <td>${esc(m.email)}<br>${esc(m.telephone)}</td><td>${esc(m.province)}<br>${esc(m.region || m.ville)}</td>
+      <td>${esc(pieces[m.piece_type])}<br>${esc(m.piece_masque)}<br>${removed ? '' : button('Voir la pièce', { piece: m.numero })}</td>
+      <td>${grade}</td><td>${esc(labels[m.statut] || m.statut)}</td><td><div class="admin-table-actions">${actions || '—'}</div></td></tr>`;
+  }));
+}
+
+const loaders = {
+  overview: ['/api/admin/tableau', dashboard],
+  members: ['/api/admin/membres', renderMembers],
+  applications: ['/api/admin/candidatures', data => table('tc', ['Membre', 'Mandat / province', 'Profession', 'Motivation', 'État', 'Actions'],
+    data.map(c => `<tr><td>${esc(c.numero)}<br>${esc(c.prenom)} ${esc(c.nom)}</td><td>${esc(c.type_mandat)} · ${esc(c.province)}<br>${esc(c.secteur)}</td>
+      <td>${esc(c.profession)}</td><td>${esc(c.motivation)}</td><td>${esc(labels[c.statut] || c.statut)}</td>
+      <td><div class="admin-table-actions">${button('Retenir', { candidature: c.id, status: 'retenue' })}${button('Refuser', { candidature: c.id, status: 'refusee' })}</div></td></tr>`))],
+  suggestions: ['/api/admin/suggestions', data => table('admin-suggestion-list', ['Date', 'Profil', 'Auteur', 'Suggestion', 'État', 'Action'],
+    data.map(s => `<tr><td>${esc(date(s.cree_le))}</td><td>${esc(s.profil)} · ${esc(s.numero)}</td><td>${esc(s.auteur)}</td>
+      <td class="admin-suggestion-text">${esc(s.texte)}</td><td>${s.traitee ? 'Traitée' : 'À traiter'}</td>
+      <td>${button(s.traitee ? 'Rouvrir' : 'Marquer comme traitée', { suggestion: s.id, done: !s.traitee })}</td></tr>`))],
+  articles: ['/api/admin/articles', data => {
+    articles = data;
+    table('ta', ['Titre', 'Catégorie', 'Auteur', 'État', 'Actions'], data.map(a => `<tr><td>${esc(a.titre)}</td>
+      <td>${esc(CAT[a.categorie])}</td><td>${esc(a.auteur || 'La rédaction')}</td><td>${a.publie ? 'Publié' : 'Brouillon'}</td>
+      <td><div class="admin-table-actions">${button('Modifier', { edit: a.id })}${button('Supprimer', { article: a.id })}</div></td></tr>`));
+  }]
+};
+
+async function load(section) {
+  const serial = ++loadId;
+  active = section;
+  $('err').textContent = '';
+  for (const panel of sections) panel.hidden = panel.id !== `admin-${section}`;
+  for (const tab of nav) {
+    const selected = tab.dataset.section === section;
+    tab.classList.toggle('on', selected);
+    tab.setAttribute('aria-pressed', String(selected));
+  }
+  const [route, render] = loaders[section];
+  const params = new URLSearchParams({ q: $('member-filter').value.trim(), page: memberPage });
+  const endpoint = section === 'members' ? `${route}?${params}` : route;
+  if (section === 'members') $('member-prev').disabled = $('member-next').disabled = true;
+  try {
+    const data = await api(endpoint);
+    if (serial === loadId) render(data);
+  } catch (problem) { if (serial === loadId) error(problem); }
+}
+
+async function openWorkspace(user) {
+  account = user;
+  $('admin-login').hidden = true;
+  $('admin-space').hidden = false;
+  $('admin-account').textContent = `${user.nom} · ${labels[user.role]}`;
+  $('admin-nav').hidden = user.role !== 'administrateur';
+  await load(user.role === 'administrateur' ? 'overview' : 'articles');
+}
+
+$('admin-login').addEventListener('submit', async event => {
+  event.preventDefault();
+  const submit = event.submitter;
+  if (submit) submit.disabled = true;
+  $('err').textContent = '';
+  try {
+    const user = await api('/api/admin/connexion', { email: $('admin-email').value, mot_de_passe: $('admin-password').value });
+    $('admin-login').reset();
+    await openWorkspace(user);
+  } catch (problem) { error(problem); }
+  finally { if (submit) submit.disabled = false; }
+});
+
+$('admin-logout').addEventListener('click', async () => {
+  try { await api('/api/admin/deconnexion', {}); showLogin(); $('err').textContent = ''; }
+  catch (problem) { error(problem); }
+});
+
+$('member-filter').addEventListener('input', () => {
+  memberPage = 1;
+  clearTimeout(memberSearchTimer);
+  memberSearchTimer = setTimeout(() => { if (active === 'members' && account) load('members'); }, 250);
+});
+$('member-prev').addEventListener('click', () => { memberPage--; load('members'); });
+$('member-next').addEventListener('click', () => { memberPage++; load('members'); });
+$('close-piece').addEventListener('click', hidePiece);
+$('anew').addEventListener('click', () => { $('af').reset(); $('aid').value = ''; });
+$('af').addEventListener('submit', async event => {
+  event.preventDefault();
+  const submit = event.submitter;
+  if (submit) submit.disabled = true;
+  try {
+    await api('/api/admin/article', {
+      id: +$('aid').value || undefined, titre: $('at').value, categorie: $('ac').value,
+      image: $('ai').value, resume: $('ar').value, contenu: $('ax').value, publie: $('ap').checked
+    });
+    $('anew').click();
+    await load('articles');
+  } catch (problem) { error(problem); }
+  finally { if (submit) submit.disabled = false; }
+});
+
+$('tm').addEventListener('change', async event => {
+  const select = event.target.closest('[data-grade]');
+  if (!select) return;
+  const member = members.find(m => m.numero === select.dataset.grade);
+  select.disabled = true;
+  try {
+    await api('/api/admin/grade', { numero: member.numero, grade: select.value, province: member.province });
+    await load('members');
+  } catch (problem) { select.value = member.grade; error(problem); }
+  finally { select.disabled = false; }
+});
+
+async function viewPiece(numero) {
+  const query = `?numero=${encodeURIComponent(numero)}`;
+  const [detail, response] = await Promise.all([api('/api/admin/membre-detail' + query), fetch('/api/admin/piece' + query)]);
+  if (!response.ok) throw Object.assign(new Error('Pièce introuvable ou session expirée.'), { status: response.status });
+  const blob = await response.blob();
+  if (!account || active !== 'members') return;
+  hidePiece();
+  pieceUrl = URL.createObjectURL(blob);
+  $('pv-i').innerHTML = `<p><b>${esc(detail.prenom)} ${esc(detail.nom)}</b> · ${esc(detail.age)} ans · N° ${esc(detail.piece_numero)}</p>`;
+  const view = document.createElement(blob.type === 'application/pdf' ? 'iframe' : 'img');
+  view.src = pieceUrl;
+  if (view.tagName === 'IFRAME') { view.title = 'Pièce d’identité'; view.style.cssText = 'width:100%;height:520px;border:0'; }
+  else view.alt = 'Pièce d’identité';
+  $('pv-i').append(view);
+  $('pv').style.display = 'block';
+  $('pv').scrollIntoView({ block: 'center' });
+}
+
+$('admin-space').addEventListener('click', async event => {
+  const control = event.target.closest('button');
+  if (!control || !account) return;
+  const d = control.dataset;
+  if (d.section) { hidePiece(); await load(d.section); return; }
+  if (!Object.keys(d).length) return;
+  control.disabled = true;
+  try {
+    if (d.piece) return await viewPiece(d.piece);
+    if (d.edit) {
+      const article = articles.find(a => String(a.id) === d.edit);
+      if (!article) return;
+      for (const [id,key] of Object.entries({ aid:'id', at:'titre', ac:'categorie', ai:'image', ar:'resume', ax:'contenu' })) $(id).value = article[key] || '';
+      $('ap').checked = article.publie;
+      $('at').focus();
+      return;
+    }
+    if (d.member) {
+      if (d.action === 'supprime' && !confirm('Supprimer l’accès à ce compte et retirer son profil public ? Cette décision est définitive depuis le tableau de bord.')) return;
+      if (d.action) await api('/api/admin/compte', { numero: d.member, action: d.action });
+      else await api('/api/admin/membre', { numero: d.member, statut: d.status });
+    }
+    if (d.candidature) await api('/api/admin/candidature', { id: d.candidature, statut: d.status });
+    if (d.suggestion) await api('/api/admin/suggestion', { id: d.suggestion, traitee: d.done === 'true' });
+    if (d.article) {
+      if (!confirm('Supprimer cet article ?')) return;
+      await api('/api/admin/article/supprimer', { id: d.article });
+    }
+    if (d.wallet) {
+      const values = [];
+      for (const label of ['Solde USD à ajuster', 'Crédits SMS à ajuster', 'Crédits e-mail à ajuster']) {
+        const value = prompt(label, '0');
+        if (value === null) return;
+        if (!value.trim() || !Number.isFinite(Number(value))) throw new Error('Montant invalide.');
+        values.push(Number(value));
+      }
+      await api('/api/admin/portefeuille/ajuster', { numero: d.wallet, usd: values[0], sms: values[1], email: values[2] });
+    }
+    await load(active);
+  } catch (problem) { error(problem); }
+  finally { control.disabled = false; }
+});
+
+$('csv').addEventListener('click', async () => {
+  $('csv').disabled = true;
+  let results;
+  try {
+    const params = new URLSearchParams({ q: $('member-filter').value.trim(), export: '1' });
+    results = await api('/api/admin/membres?' + params);
+  } catch (problem) { error(problem); return; }
+  finally { $('csv').disabled = false; }
+  if (!account) return;
+  const headers = ['numero','prenom','postnom','nom','date_naissance','email','telephone','pays','province','region','ville','piece_type','piece_masque','grade','statut','cree_le'];
+  const cell = value => {
+    const text = String(value ?? '');
+    return '"' + (/^[\s]*[=+@-]|^[\t\r\n]/.test(text) ? "'" : '') + text.replace(/"/g, '""') + '"';
+  };
+  const csv = [headers.join(','), ...results.map(m => headers.map(key => cell(m[key])).join(','))].join('\n');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv' }));
+  link.download = 'membres-21defis.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+});
+
+api('/api/admin/session').then(openWorkspace).catch(problem => {
+  showLogin();
+  if (problem.status !== 401) error(problem);
+});

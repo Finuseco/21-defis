@@ -4,12 +4,13 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { AsyncLocalStorage } = require('node:async_hooks');
+const createAdministration = require('./administration');
 const { Pool } = require('pg');
 
 const env = process.env;
 const PORT = +env.PORT || 8096;
 const SITE_URL = (env.SITE_URL || 'https://21defis.com').replace(/\/$/, '');
-const ADMIN_TOKEN = env.ADMIN_TOKEN || '';
 const DATA_KEY = env.DATA_KEY || '';
 const DATA_DIR = env.DATA_DIR || path.join(__dirname, '..', 'data');
 const CASHPAY_BASE = (env.CASHPAY_BASE || 'https://api.cashpay-all.com').replace(/\/$/, '');
@@ -21,6 +22,7 @@ const EMAIL_BATCH = +env.EMAIL_BATCH || 10;  // e-mails envoyés par cycle (envo
 const WORKER_MS = +env.WORKER_MS || 15000;
 const MIN_AGE = +env.MIN_AGE || 18;
 const SESSION_DAYS = 30;
+const PATRICK_NUMERO = /^\d{1,18}$/.test(env.PATRICK_NUMERO || '') ? env.PATRICK_NUMERO : null;
 if (DATA_KEY.length < 16) { console.error('DATA_KEY (16 caractères minimum) est obligatoire : il protège les numéros de pièce d’identité.'); process.exit(1); }
 if (!env.DATABASE_URL && !env.PGHOST && !env.PGDATABASE) { console.error('DATABASE_URL est obligatoire (ex. postgres://user:mdp@localhost:5432/defis).'); process.exit(1); }
 
@@ -33,7 +35,8 @@ const RESEAUX = ['facebook', 'instagram', 'x', 'tiktok', 'youtube', 'whatsapp', 
 const DEFIS = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'private', 'defis.json'), 'utf8'));
 
 const pool = new Pool({ connectionString: env.DATABASE_URL, max: 10 });
-const q = async (text, params = []) => (await pool.query(text, params)).rows;
+const adminTransaction = new AsyncLocalStorage();
+const q = async (text, params = []) => (await (adminTransaction.getStore()?.client ?? pool).query(text, params)).rows;
 const q1 = async (text, params = []) => (await q(text, params))[0] || null;
 for (const d of ['pieces', 'photos']) fs.mkdirSync(path.join(DATA_DIR, d), { recursive: true, mode: 0o700 });
 
@@ -82,7 +85,10 @@ function decodeFile(dataUrl, maxBytes, allowPdf) {
 const hits = new Map();
 function limited(key, max) { const k = key + ':' + Math.floor(Date.now() / 60000), c = (hits.get(k) || 0) + 1; hits.set(k, c); if (hits.size > 8000) hits.clear(); return c > max; }
 
-function send(res, code, obj, extra = {}) { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra }); res.end(JSON.stringify(obj)); }
+function send(res, code, obj, extra = {}) {
+  const transaction = adminTransaction.getStore();
+  if (transaction?.response === res) { transaction.reply = [code, obj, extra]; return; }
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra }); res.end(JSON.stringify(obj)); }
 function readBody(req, limit) {
   return new Promise((ok, ko) => {
     let s = ''; req.on('data', d => { s += d; if (s.length > limit) { ko(new Error('Requête trop volumineuse.')); req.destroy(); } });
@@ -98,11 +104,44 @@ async function startSession(req, res, membreId, code, payload) {
 }
 async function user(req) {
   const t = cookies(req).defis_sid; if (!t) return null;
-  return q1(`SELECT m.* FROM sessions s JOIN membres m ON m.id=s.membre_id WHERE s.token=$1 AND s.expire>now()`, [sha(t)]);
+  return q1(`SELECT m.* FROM sessions s JOIN membres m ON m.id=s.membre_id WHERE s.token=$1 AND s.expire>now() AND m.statut NOT IN ('suspendu','bloque','supprime')`, [sha(t)]);
 }
-const isAdmin = req => { const t = req.headers['x-admin-token']; return !!ADMIN_TOKEN && typeof t === 'string' && same(t, ADMIN_TOKEN); };
 const isDepute = m => m && m.statut === 'valide' && m.grade !== 'membre';
 const fail = (res, code, error, extra = {}) => send(res, code, { error, ...extra });
+const administration = createAdministration({ q, q1, send, fail, clean, sha, checkPw, limited, cookies, provinces: PROVINCES, siteUrl: SITE_URL });
+const editorialRoutes = new Set(['GET /api/admin/articles', 'POST /api/admin/article', 'POST /api/admin/article/supprimer']);
+const adminSessionRoutes = new Set(['GET /api/admin/session', 'POST /api/admin/deconnexion']);
+const adminActions = {
+  'membre': 'Adhésion', 'compte': 'État du compte', 'grade': 'Grade', 'candidature': 'Candidature',
+  'portefeuille/ajuster': 'Ajustement de portefeuille', 'article': 'Enregistrement d’article',
+  'article/supprimer': 'Suppression d’article', 'suggestion': 'Traitement de suggestion'
+};
+
+async function adminWrite(handler, req, res, data, url, ip, raw) {
+  const client = await pool.connect();
+  const context = { client, response: res };
+  try {
+    await client.query('BEGIN');
+    await adminTransaction.run(context, async () => {
+      await handler(req, res, data, url, ip, raw);
+      const action = adminActions[url.pathname.slice('/api/admin/'.length)];
+      if (context.reply?.[0] < 400 && action) {
+        const target = clean(data.numero ?? data.id ?? context.reply[1].id ?? '', 32);
+        const detail = clean(data.action ?? data.statut ?? data.grade ?? '', 32);
+        await q('INSERT INTO journal_admin(compte_id,acteur,action,cible) VALUES ($1,$2,$3,$4)', [
+          req.admin.id, req.admin.nom, detail ? `${action} · ${detail}` : action, target
+        ]);
+      }
+    });
+    if (!context.reply) throw new Error('Réponse administrative manquante');
+    await client.query(context.reply[0] < 400 ? 'COMMIT' : 'ROLLBACK');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally { client.release(); }
+  send(res, ...context.reply);
+}
+
 
 /* ---------------- Requêtes partagées ---------------- */
 const FOLLOWERS = `(SELECT count(*)::int FROM abonnements a JOIN membres s ON s.id=a.membre_id WHERE a.depute_id=m.id AND s.statut='valide')`;
@@ -192,12 +231,18 @@ async function worker() {
     for (const [canal, batch, ok] of [['sms', SMS_BATCH, smsConfigured()], ['email', EMAIL_BATCH, emailConfigured()]]) {
       if (!ok) continue;
       const rows = await q(`UPDATE campagne_envois SET statut='envoi' WHERE id IN (
-        SELECT e.id FROM campagne_envois e JOIN campagnes c ON c.id=e.campagne_id WHERE c.statut='en_cours' AND c.canal=$1 AND e.statut='attente'
+        SELECT e.id FROM campagne_envois e JOIN campagnes c ON c.id=e.campagne_id JOIN membres m ON m.id=c.depute_id WHERE c.statut='en_cours' AND c.canal=$1 AND e.statut='attente' AND m.statut='valide' AND m.grade<>'membre'
         ORDER BY e.id LIMIT $2 FOR UPDATE OF e SKIP LOCKED) RETURNING id, campagne_id, nom, telephone, email`, [canal, batch]);
-      const camp = {};
       for (const e of rows) {
-        camp[e.campagne_id] ||= await q1(`SELECT c.*, m.prenom, m.nom AS mnom FROM campagnes c JOIN membres m ON m.id=c.depute_id WHERE c.id=$1`, [e.campagne_id]);
-        const c = camp[e.campagne_id], sig = c.signature === 'depute' ? `${c.prenom} ${c.mnom}, Les 21 Défis` : 'Les 21 Défis';
+        const c = await q1(`SELECT c.*, m.prenom, m.nom AS mnom FROM campagnes c JOIN membres m ON m.id=c.depute_id
+          WHERE c.id=$1 AND c.statut='en_cours' AND m.statut='valide' AND m.grade<>'membre'`, [e.campagne_id]);
+        if (!c) {
+          const pending = await q1(`UPDATE campagne_envois e SET statut='attente' FROM campagnes c
+            WHERE e.id=$1 AND c.id=e.campagne_id AND c.statut<>'annulee' AND e.statut='envoi' RETURNING e.id`, [e.id]);
+          if (!pending) await q('SELECT fn_rembourser_envoi($1,$2)', [e.id, 'Campagne annulée avant envoi']);
+          continue;
+        }
+        const sig = c.signature === 'depute' ? `${c.prenom} ${c.mnom}, Les 21 Défis` : 'Les 21 Défis';
         try {
           if (canal === 'sms') await sendSms(e.telephone, `${c.message}\n— ${sig}`);
           else await sendMail(e.email, c.sujet || 'Message des 21 Défis', `${c.message}\n\n— ${sig}`);
@@ -214,6 +259,7 @@ async function worker() {
 const duplicateMsg = { membres_email_uniq: 'Cette adresse e-mail est déjà utilisée par un autre membre.', membres_telephone_uniq: 'Ce numéro de téléphone est déjà utilisé par un autre membre.', membres_piece_uniq: 'Ce numéro de pièce d’identité est déjà enregistré : une personne ne peut adhérer qu’une seule fois.' };
 
 const routes = {
+  ...administration.routes,
   /* ---------- Public ---------- */
   'GET /api/stats': async (req, res) => send(res, 200, await stats()),
   'GET /api/parametres': async (req, res) => { const r = await q('SELECT cle, valeur FROM parametres'); send(res, 200, Object.fromEntries(r.map(x => [x.cle, +x.valeur]))); },
@@ -243,7 +289,7 @@ const routes = {
     send(res, 200, await q(`SELECT id::int, titre, categorie, resume, image, publie_le FROM articles WHERE publie ${ok ? 'AND categorie=$2' : ''} ORDER BY publie_le DESC LIMIT $1`, ok ? [lim, c] : [lim]));
   },
   'GET /api/article': async (req, res, d, url) => {
-    const a = await q1('SELECT id::int, titre, categorie, resume, contenu, image, publie_le FROM articles WHERE id=$1 AND publie', [+url.searchParams.get('id') || 0]);
+    const a = await q1('SELECT id::int, titre, categorie, resume, contenu, image, auteur, publie_le FROM articles WHERE id=$1 AND publie', [+url.searchParams.get('id') || 0]);
     a ? send(res, 200, a) : fail(res, 404, 'Article introuvable');
   },
   'GET /api/desabonner': async (req, res, d, url) => {
@@ -298,7 +344,7 @@ const routes = {
     if (limited('login:' + ip, 12)) return fail(res, 429, 'Trop de tentatives, réessayez dans une minute.');
     const id = clean(d.identifiant, 160).toLowerCase(), ph = normPhone(id);
     const m = await q1('SELECT * FROM membres WHERE lower(email)=$1 OR numero=$2 OR telephone=$3 LIMIT 1', [id, /^\d{1,12}$/.test(id) ? id : '-1', ph || '-']);
-    if (!m || typeof d.mot_de_passe !== 'string' || !(await checkPw(d.mot_de_passe, m.mot_de_passe))) return fail(res, 401, 'Identifiant ou mot de passe incorrect.');
+    if (!m || ['suspendu','bloque','supprime'].includes(m.statut) || typeof d.mot_de_passe !== 'string' || !(await checkPw(d.mot_de_passe, m.mot_de_passe))) return fail(res, 401, 'Identifiant ou mot de passe incorrect.');
     await startSession(req, res, m.id, 200, { ok: true });
   },
   'POST /api/logout': async (req, res) => { const t = cookies(req).defis_sid; if (t) await q('DELETE FROM sessions WHERE token=$1 RETURNING token', [sha(t)]); send(res, 200, { ok: true }, cookieHdr(req, '', 0)); },
@@ -461,33 +507,92 @@ const routes = {
     send(res, 200, { ok: true });
   },
 
+  'GET /api/profil/candidat': async (req, res) => {
+    if (!PATRICK_NUMERO) return fail(res, 404, 'Profil indisponible.');
+    const profil = await q1(`SELECT m.numero::text, m.code_parrainage AS code, ${FOLLOWERS} AS abonnes
+      FROM membres m JOIN deputes d ON d.membre_id=m.id
+      WHERE m.numero=$1 AND m.grade='candidat' AND m.statut='valide'`, [PATRICK_NUMERO]);
+    profil ? send(res, 200, profil) : fail(res, 404, 'Profil indisponible.');
+  },
+  'POST /api/profil/suggestion': async (req, res, d, url, ip) => {
+    const m = await user(req);
+    if (!m || m.statut !== 'valide') return fail(res, 403, 'Connectez-vous avec une adhésion validée.');
+    if (limited('suggestion:' + m.id, 5)) return fail(res, 429, 'Réessayez dans une minute.');
+    const numero = d.profil === 'patrick' ? PATRICK_NUMERO : d.numero;
+    if (d.profil === 'patrick' && !numero) return fail(res, 404, 'Profil indisponible.');
+    if (!/^\d{1,18}$/.test(String(numero)) || typeof d.texte !== 'string' || !d.texte.trim() || d.texte.length > 1000)
+      return fail(res, 400, 'Saisissez une suggestion de 1 à 1 000 caractères.');
+    const id = await q1(`INSERT INTO suggestions_profils (membre_id,profil_id,texte)
+      SELECT $1,m.id,$3 FROM membres m JOIN deputes p ON p.membre_id=m.id
+      WHERE m.numero=$2 AND m.grade<>'membre' AND m.statut='valide' AND (NOT $4::boolean OR m.grade='candidat') RETURNING id`, [m.id,numero,d.texte.trim(),d.profil === 'patrick']);
+    if (!id) return fail(res, 404, 'Profil introuvable.');
+    send(res, 201, { ok: true });
+  },
+
   /* ---------- Administration ---------- */
-  'GET /api/admin/membres': async (req, res) => send(res, 200, await q(`SELECT id::int, numero::text AS numero, prenom, nom, postnom, email, telephone, pays, province, region, ville, date_naissance, piece_type, piece_masque, type, grade, statut, cree_le FROM membres ORDER BY id DESC LIMIT 5000`)),
+  'GET /api/admin/membres': async (req, res, data, url) => {
+    const search = clean(url.searchParams.get('q'), 160);
+    const page = Math.max(1, Math.min(1000000, Math.trunc(Number(url.searchParams.get('page')) || 1)));
+    const where = `WHERE $1='' OR strpos(lower(concat_ws(' ',numero::text,prenom,postnom,nom,email,province,statut)),lower($1))>0`;
+    const columns = 'numero::text, prenom, nom, postnom, email, telephone, pays, province, region, ville, date_naissance, piece_type, piece_masque, type, grade, statut, cree_le';
+    if (url.searchParams.get('export') === '1') {
+      return send(res, 200, await q(`SELECT ${columns} FROM membres ${where} ORDER BY id DESC LIMIT 5000`, [search]));
+    }
+    const [{ total }, rows] = await Promise.all([
+      q1(`SELECT count(*)::int AS total FROM membres ${where}`, [search]),
+      q(`SELECT ${columns} FROM membres ${where} ORDER BY id DESC LIMIT 50 OFFSET $2`, [search, (page - 1) * 50])
+    ]);
+    send(res, 200, { rows, total, page, pageSize: 50 });
+  },
   'GET /api/admin/membre-detail': async (req, res, d, url) => {
     const m = await q1('SELECT * FROM membres WHERE numero=$1', [+url.searchParams.get('numero') || 0]); if (!m) return fail(res, 404, 'Introuvable');
     const { mot_de_passe, piece_hash, piece_chiffre, ...rest } = m; send(res, 200, { ...rest, piece_numero: decrypt(piece_chiffre), age: ageOf(m.date_naissance) });
   },
   'GET /api/admin/piece': async (req, res, d, url) => {
     const m = await q1('SELECT piece_fichier FROM membres WHERE numero=$1', [+url.searchParams.get('numero') || 0]);
-    if (!m || !/^[\w.-]+$/.test(m.piece_fichier)) { res.writeHead(404); return res.end(); }
+    if (!m || !/^[\w-]+\.(?:jpg|png|webp|pdf)$/.test(m.piece_fichier)) { res.writeHead(404); return res.end(); }
     const f = path.join(DATA_DIR, 'pieces', m.piece_fichier), ext = path.extname(f).slice(1);
+    if (!fs.existsSync(f)) return fail(res, 404, 'Pièce introuvable.');
     res.writeHead(200, { 'Content-Type': { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', pdf: 'application/pdf' }[ext], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     fs.createReadStream(f).pipe(res);
   },
-  'GET /api/admin/candidatures': async (req, res) => send(res, 200, await q(`SELECT c.id::int, m.numero::text AS numero, c.type_mandat, c.province, c.secteur, c.profession, c.motivation, c.statut, c.cree_le, m.prenom, m.nom, m.email, m.telephone FROM candidatures c JOIN membres m ON m.id=c.membre_id ORDER BY c.id DESC LIMIT 2000`)),
+  'GET /api/admin/candidatures': async (req, res) => send(res, 200, await q(`SELECT c.id::int, m.numero::text AS numero, c.type_mandat, c.province, c.secteur, c.profession, c.motivation, c.statut, c.cree_le, m.prenom, m.nom, m.email, m.telephone FROM candidatures c JOIN membres m ON m.id=c.membre_id WHERE m.statut<>'supprime' ORDER BY c.id DESC LIMIT 2000`)),
   'POST /api/admin/membre': async (req, res, d) => {
     if (!['valide', 'refuse', 'en_attente'].includes(d.statut)) return fail(res, 400, 'Statut invalide');
-    await q('UPDATE membres SET statut=$1, valide_le=CASE WHEN $1=\'valide\' THEN now() ELSE NULL END WHERE numero=$2 RETURNING id', [d.statut, +d.numero]); send(res, 200, { ok: true });
+    const m = await q1(`UPDATE membres SET statut=$1, valide_le=CASE WHEN $1='valide' THEN COALESCE(valide_le,now()) ELSE NULL END
+      WHERE numero=$2 AND statut IN ('valide','refuse','en_attente') RETURNING id`, [d.statut, +d.numero || 0]);
+    if (!m) return fail(res, 409, 'Compte introuvable ou restreint. Rétablissez-le avant de modifier l’adhésion.');
+    send(res, 200, { ok: true });
+  },
+  'POST /api/admin/compte': async (req, res, d) => {
+    if (!/^\d{1,18}$/.test(String(d.numero)) || !['suspendu','bloque','supprime','retablir'].includes(d.action))
+      return fail(res, 400, 'Action invalide.');
+    const m = await q1('SELECT id,statut,statut_avant_restriction FROM membres WHERE numero=$1 FOR UPDATE', [d.numero]);
+    if (!m || m.statut === 'supprime') return fail(res, 404, 'Compte introuvable ou déjà supprimé.');
+    const prior = m.statut_avant_restriction || m.statut;
+    if (d.action === 'retablir' && !m.statut_avant_restriction) return fail(res, 409, 'Ce compte n’est pas restreint.');
+    await q('UPDATE membres SET statut=$1,statut_avant_restriction=$2 WHERE id=$3',
+      [d.action === 'retablir' ? prior : d.action, d.action === 'retablir' ? null : prior, m.id]);
+    await q('DELETE FROM sessions WHERE membre_id=$1', [m.id]);
+    if (d.action === 'supprime') {
+      await q(`SELECT fn_annuler_campagne(id,$1) FROM campagnes WHERE depute_id=$1 AND statut='en_cours'`, [m.id]);
+      await q('DELETE FROM abonnements WHERE membre_id=$1 OR depute_id=$1', [m.id]);
+      await q('UPDATE membres SET accepte_messages=false WHERE id=$1', [m.id]);
+    }
+    send(res, 200, { ok: true });
   },
   'POST /api/admin/grade': async (req, res, d) => {
     if (!GRADES.includes(d.grade)) return fail(res, 400, 'Grade invalide');
-    const m = await q1('SELECT id, province FROM membres WHERE numero=$1', [+d.numero]); if (!m) return fail(res, 404, 'Introuvable');
+    const m = await q1(`SELECT id, province FROM membres WHERE numero=$1 AND statut<>'supprime' FOR UPDATE`, [+d.numero]); if (!m) return fail(res, 404, 'Introuvable');
     if (d.grade === 'membre') await q(`UPDATE membres SET grade='membre' WHERE id=$1 RETURNING id`, [m.id]);
     else await q('SELECT fn_promouvoir($1,$2,$3,$4,$5,$6)', [m.id, d.grade, d.type_mandat === 'national' ? 'national' : 'provincial', PROVINCES.includes(d.province) ? d.province : (m.province || ''), clean(d.secteur, 120), '']);
     send(res, 200, { ok: true });
   },
   'POST /api/admin/candidature': async (req, res, d) => {
     if (!['retenue', 'refusee', 'en_attente'].includes(d.statut)) return fail(res, 400, 'Statut invalide');
+    const member = await q1(`SELECT m.id FROM membres m JOIN candidatures c ON c.membre_id=m.id
+      WHERE c.id=$1 AND m.statut<>'supprime' FOR UPDATE OF m`, [+d.id]);
+    if (!member) return fail(res, 404, 'Candidature introuvable.');
     const c = await q1('UPDATE candidatures SET statut=$1 WHERE id=$2 RETURNING *', [d.statut, +d.id]); if (!c) return fail(res, 404, 'Introuvable');
     if (d.statut === 'retenue') await q('SELECT fn_promouvoir($1,$2,$3,$4,$5,$6)', [c.membre_id, 'depute', c.type_mandat, c.province, c.secteur, c.profession]); // la province du député est enregistrée automatiquement
     send(res, 200, { ok: true });
@@ -499,16 +604,24 @@ const routes = {
     if (!r) return fail(res, 400, 'Ajustement impossible (portefeuille inexistant ou solde négatif).');
     await q(`INSERT INTO mouvements(membre_id,type,montant_usd,credits_sms,credits_email,description) VALUES($1,'ajustement',$2,$3,$4,'Ajustement administration') RETURNING id`, [m.id, usd, sms, mail]); send(res, 200, { ok: true });
   },
-  'GET /api/admin/articles': async (req, res) => send(res, 200, await q('SELECT id::int, titre, categorie, resume, contenu, image, publie, publie_le FROM articles ORDER BY id DESC LIMIT 500')),
+  'GET /api/admin/articles': async (req, res) => send(res, 200, await q(`SELECT id::int, titre, categorie, resume, contenu, image, auteur, publie, publie_le
+    FROM articles WHERE $1::boolean OR auteur_id=$2 ORDER BY id DESC LIMIT 500`, [req.admin.role === 'administrateur', req.admin.id])),
   'POST /api/admin/article': async (req, res, d) => {
     const a = { titre: clean(d.titre, 200), categorie: CATEGORIES.includes(d.categorie) ? d.categorie : 'actualite', resume: clean(d.resume, 400), contenu: clean(d.contenu, 40000), image: clean(d.image, 300), publie: !!d.publie };
     if (!a.titre || !a.contenu) return fail(res, 400, 'Titre et contenu requis.');
     if (!okImage(a.image)) return fail(res, 400, 'Image : lien https:// ou public/images/…');
-    if (d.id) { if (!await q1(`UPDATE articles SET titre=$1,categorie=$2,resume=$3,contenu=$4,image=$5,publie=$6,publie_le=CASE WHEN $6 THEN COALESCE(publie_le, now()) ELSE publie_le END WHERE id=$7 RETURNING id`, [a.titre, a.categorie, a.resume, a.contenu, a.image, a.publie, +d.id])) return fail(res, 404, 'Introuvable'); }
-    else await q(`INSERT INTO articles(titre,categorie,resume,contenu,image,publie,publie_le) VALUES($1,$2,$3,$4,$5,$6,CASE WHEN $6 THEN now() ELSE NULL END) RETURNING id`, [a.titre, a.categorie, a.resume, a.contenu, a.image, a.publie]);
-    send(res, 200, { ok: true });
+    let id = d.id;
+    if (id) { if (!await q1(`UPDATE articles SET titre=$1,categorie=$2,resume=$3,contenu=$4,image=$5,publie=$6,publie_le=CASE WHEN $6 THEN COALESCE(publie_le, now()) ELSE publie_le END WHERE id=$7 AND ($8::boolean OR auteur_id=$9) RETURNING id`, [a.titre, a.categorie, a.resume, a.contenu, a.image, a.publie, +d.id, req.admin.role === 'administrateur', req.admin.id])) return fail(res, 404, 'Introuvable'); }
+    else id = (await q1(`INSERT INTO articles(titre,categorie,resume,contenu,image,publie,publie_le,auteur,auteur_id)
+      VALUES($1,$2,$3,$4,$5,$6,CASE WHEN $6 THEN now() ELSE NULL END,$7,$8) RETURNING id`,
+      [a.titre, a.categorie, a.resume, a.contenu, a.image, a.publie, req.admin.nom, req.admin.id])).id;
+    send(res, 200, { ok: true, id });
   },
-  'POST /api/admin/article/supprimer': async (req, res, d) => { await q('DELETE FROM articles WHERE id=$1 RETURNING id', [+d.id]); send(res, 200, { ok: true }); }
+  'POST /api/admin/article/supprimer': async (req, res, d) => {
+    if (!await q1('DELETE FROM articles WHERE id=$1 AND ($2::boolean OR auteur_id=$3) RETURNING id',
+      [+d.id, req.admin.role === 'administrateur', req.admin.id])) return fail(res, 404, 'Article introuvable.');
+    send(res, 200, { ok: true });
+  }
 };
 
 http.createServer(async (req, res) => {
@@ -516,15 +629,26 @@ http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x'), key = req.method + ' ' + url.pathname, ip = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress;
     const h = routes[key];
     if (!h) return fail(res, 404, 'Introuvable');
-    if (url.pathname.startsWith('/api/admin') && !isAdmin(req)) return fail(res, 401, 'Accès refusé');
+    const adminRequest = url.pathname.startsWith('/api/admin/');
+    if (adminRequest || url.pathname === '/api/profil/suggestion') {
+      if (req.method === 'POST' && (req.headers['sec-fetch-site'] === 'cross-site' ||
+          (req.headers.origin && req.headers.origin !== new URL(SITE_URL).origin))) return fail(res, 403, 'Origine non autorisée.');
+    }
+    if (adminRequest && key !== 'POST /api/admin/connexion') {
+      req.admin = await administration.account(req);
+      if (!req.admin) return fail(res, 401, 'Connexion requise.');
+      if (req.admin.role !== 'administrateur' && !editorialRoutes.has(key) && !adminSessionRoutes.has(key))
+        return fail(res, 403, 'Accès réservé à l’administration.');
+    }
     let data = null, raw = '';
     if (req.method === 'POST') {
       if (!(req.headers['content-type'] || '').startsWith('application/json')) return fail(res, 415, 'JSON requis');
       if (limited('post:' + ip, 120)) return fail(res, 429, 'Trop de requêtes, réessayez dans une minute.');
       raw = await readBody(req, url.pathname === '/api/adhesion' ? 9 * 1048576 : url.pathname === '/api/depute/photo' ? 3 * 1048576 : 400000);
-      try { data = JSON.parse(raw || '{}'); } catch { return fail(res, 400, 'JSON invalide'); }
+      try { data = JSON.parse(raw || '{}'); if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(); } catch { return fail(res, 400, 'JSON invalide'); }
     }
-    await h(req, res, data, url, ip, raw);
+    if (adminRequest && req.method === 'POST') await adminWrite(h, req, res, data, url, ip, raw);
+    else await h(req, res, data, url, ip, raw);
   } catch (e) { console.error(e); if (!res.headersSent) fail(res, 500, e.message === 'Requête trop volumineuse.' ? e.message : 'Erreur serveur'); }
 }).listen(PORT, '127.0.0.1', async () => {
   console.log('21 Défis API sur 127.0.0.1:' + PORT);

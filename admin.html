@@ -4,22 +4,55 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-<link rel="stylesheet" href="css/style.css?v=11"></head>
+<link rel="stylesheet" href="css/style.css?v=12"><link rel="stylesheet" href="css/admin.css"></head>
 <body data-page="admin"><script src="js/loader.js"></script><header id="site-header"></header><main>
-<section class="section"><div class="container"><h2>Administration</h2>
-<div class="form" style="margin-bottom:26px;display:flex;gap:12px;flex-wrap:wrap"><input id="tok" type="password" placeholder="Code administrateur" style="flex:1;min-width:220px;padding:12px;border:1.5px solid var(--border);border-radius:12px"><button class="btn btn-red" id="go">Se connecter</button><button class="btn btn-outline" id="csv">Exporter CSV</button></div><p id="err" style="color:#b3261e;font-weight:600"></p>
-<div class="panel" id="pv" style="display:none"><h3>Pièce d’identité <button class="btn btn-outline sm" onclick="document.getElementById('pv').style.display='none'">Fermer</button></h3><div id="pv-i"></div></div>
-<h3 style="margin:20px 0 10px">Membres <span id="cnt"></span></h3><div class="tablewrap"><table class="t" id="tm"></table></div>
-<h3 style="margin:30px 0 10px">Candidatures de députés</h3><div class="tablewrap"><table class="t" id="tc"></table></div>
-<h3 style="margin:30px 0 10px">Articles (média)</h3>
+<section class="section"><div class="container">
+<h1>Administration</h1>
+<p id="err" class="admin-message" role="alert"></p>
+<form class="form admin-login" id="admin-login" hidden>
+  <div class="field"><label for="admin-email">Adresse e-mail</label><input id="admin-email" type="email" autocomplete="username" maxlength="180" required></div>
+  <div class="field"><label for="admin-password">Mot de passe</label><input id="admin-password" type="password" autocomplete="current-password" maxlength="128" required></div>
+  <button class="btn btn-red" type="submit">Se connecter</button>
+</form>
+<div id="admin-space" hidden>
+<div class="admin-toolbar"><p id="admin-account"></p><button class="btn btn-outline sm" id="admin-logout">Se déconnecter</button></div>
+<nav id="admin-nav" class="tabs" aria-label="Sections de l’administration" hidden>
+  <button type="button" data-section="overview" aria-pressed="true" class="on">Vue d’ensemble</button>
+  <button type="button" data-section="members" aria-pressed="false">Membres</button>
+  <button type="button" data-section="applications" aria-pressed="false">Candidatures</button>
+  <button type="button" data-section="suggestions" aria-pressed="false">Suggestions</button>
+  <button type="button" data-section="articles" aria-pressed="false">Articles</button>
+</nav>
+<section class="admin-section" id="admin-overview" hidden>
+  <h2>Vue d’ensemble</h2>
+  <div id="admin-totals" class="admin-totals"></div>
+  <div class="admin-grid">
+    <div class="panel"><h3>Répartition par province</h3><div class="tablewrap admin-scroll"><table class="t" id="admin-provinces"></table></div></div>
+    <div class="panel"><h3>Évolution sur six mois</h3><div class="tablewrap"><table class="t" id="admin-evolution"></table></div></div>
+  </div>
+  <div class="panel"><h3>Abonnements par profil</h3><div class="tablewrap admin-scroll"><table class="t" id="admin-profiles"></table></div></div>
+  <div class="admin-grid">
+    <div class="panel"><h3>Activités de la plateforme</h3><div class="tablewrap"><table class="t" id="admin-activity"></table></div></div>
+    <div class="panel"><h3>Journal de l’administration</h3><div class="tablewrap admin-scroll"><table class="t" id="admin-journal"></table></div></div>
+  </div>
+</section>
+<section class="admin-section" id="admin-members" hidden>
+<div class="admin-toolbar"><h2>Membres <span id="cnt"></span></h2><button type="button" class="btn btn-outline sm" id="csv">Exporter les résultats (CSV, max. 5 000)</button></div>
+<div class="field"><label for="member-filter">Rechercher par nom, numéro, e-mail, province ou état</label><input id="member-filter" type="search"></div>
+<div class="panel" id="pv" style="display:none"><h3>Pièce d’identité <button class="btn btn-outline sm" id="close-piece">Fermer</button></h3><div id="pv-i"></div></div>
+<div class="tablewrap"><table class="t" id="tm"></table></div>
+<div class="admin-toolbar" aria-label="Pagination des membres"><button type="button" class="btn btn-outline sm" id="member-prev">Précédent</button><span id="member-page" aria-live="polite"></span><button type="button" class="btn btn-outline sm" id="member-next">Suivant</button></div></section>
+<section class="admin-section" id="admin-applications" hidden><h2>Candidatures de députés</h2><div class="tablewrap"><table class="t" id="tc"></table></div></section>
+<section class="admin-section" id="admin-suggestions" hidden><h2>Suggestions reçues</h2><div class="tablewrap"><table class="t" id="admin-suggestion-list"></table></div></section>
+<section class="admin-section" id="admin-articles" hidden><h2>Articles</h2>
 <form class="form" id="af"><input type="hidden" id="aid"><div class="row"><div class="field"><label>Titre</label><input id="at" required></div><div class="field"><label>Catégorie</label><select id="ac"><option value="actualite">Actualité</option><option value="politique">Politique</option><option value="visite">Visite</option><option value="evenement">Événement</option></select></div></div>
 <div class="field"><label>Image (https://… ou public/images/…)</label><input id="ai"></div><div class="field"><label>Résumé</label><input id="ar"></div><div class="field"><label>Contenu (paragraphes séparés par une ligne vide)</label><textarea id="ax" rows="8" required></textarea></div>
 <label class="check"><input type="checkbox" id="ap"><span>Publier (visible par tous)</span></label><button class="btn btn-red" type="submit">Enregistrer l'article</button> <button type="button" class="btn btn-outline" id="anew">Nouveau</button></form>
-<div class="tablewrap" style="margin-top:20px"><table class="t" id="ta"></table></div></div></section>
+<div class="tablewrap" style="margin-top:20px"><table class="t" id="ta"></table></div></section></div></div></section>
 </main>
 <footer id="site-footer"></footer>
 <script src="js/i18n.js"></script>
 <script src="js/layout.js"></script>
 <script src="js/api.js"></script>
-<script src="js/provinces.js"></script><script src="js/admin.js"></script>
+<script src="js/provinces.js"></script><script src="js/admin.js?v=12"></script>
 </body></html>

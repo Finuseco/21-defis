@@ -49,10 +49,23 @@
  <div class="tl"><b>[À compléter]</b><h3>Engagement pour la jeunesse</h3><p>[Initiatives, rencontres, actions sur le terrain]</p></div>
  <div class="tl"><b>Aujourd'hui</b><h3>Les 21 défis</h3><p>Lancement du mouvement Les 21 Défis, pour un Congo futur et prospère.</p></div></div></div></section>
 <section class="section"><div class="container"><div class="cta-band"><h2>Levez-vous, Congolais, et marchez avec nous</h2><p>Rejoignez le mouvement et portez avec Patrick les 21 défis.</p><a class="btn btn-primary" href="adhesion.html">Devenir membre</a></div></div></section>
+<section class="section" id="patrick-profil" hidden><div class="container">
+<div class="panel"><h2>Suivre Patrick Lubanda Mpibwe</h2><p><a id="patrick-dynamique" class="btn btn-outline" href="deputes.html">Ouvrir son profil</a></p></div>
+<div id="suggestion-profil" hidden></div></div></section>
 </main>
 <footer id="site-footer"></footer>
 <script src="js/i18n.js"></script>
 <script src="js/layout.js"></script>
 <script src="js/api.js"></script>
+<script src="js/suggestion-profil.js"></script>
+<script>
+api('/api/profil/candidat').then(profil => {
+  const link = document.getElementById('patrick-dynamique');
+  link.href = 'depute.html?c=' + encodeURIComponent(profil.code);
+  link.textContent = 'Voir le profil · ' + profil.abonnes + ' abonnés';
+  document.getElementById('patrick-profil').hidden = false;
+  mountSuggestion('suggestion-profil', { profil: 'patrick' });
+}).catch(() => {});
+</script>
 <script>(function(){var n=new Date(),b=new Date(1993,3,27),a=n.getFullYear()-b.getFullYear();if(n<new Date(n.getFullYear(),3,27))a--;document.getElementById("age").textContent=a+" ans"})()</script>
 </body></html>

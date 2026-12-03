@@ -1,0 +1,16 @@
+[data-page="admin"] [hidden] { display: none !important; }
+.admin-login { max-width: 440px; margin-top: 24px; }
+.admin-message { color: #9a1928; font-weight: 650; margin-block: 10px; }
+.admin-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-block: 14px; }
+.admin-section { margin-top: 22px; }
+.admin-section > h2 { margin-bottom: 18px; }
+.admin-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 22px; }
+.admin-totals .kpi { margin: 0; }
+.admin-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.admin-scroll { max-height: 440px; overflow: auto; }
+.admin-section .t td { vertical-align: top; overflow-wrap: anywhere; }
+.admin-section .t th { white-space: nowrap; }
+.admin-section .t th, .admin-section .t td { text-align: left; }
+.admin-table-actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 180px; }
+.admin-section .t td.admin-suggestion-text { white-space: pre-wrap; min-width: 260px; max-width: 600px; }
+@media (max-width: 850px) { .admin-grid { grid-template-columns: 1fr; gap: 0; } }

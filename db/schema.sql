@@ -304,3 +304,51 @@ BEGIN
   UPDATE campagnes SET statut = 'annulee', fini_le = now() WHERE id = p_campagne;
   RETURN json_build_object('ok', true, 'rembourses', n);
 END $$;
+
+-- Administration et rédaction. Le grade public reste distinct du rôle interne.
+BEGIN;
+ALTER TABLE membres DROP CONSTRAINT IF EXISTS membres_statut_check;
+ALTER TABLE membres ADD CONSTRAINT membres_statut_check
+  CHECK (statut IN ('en_attente','valide','refuse','suspendu','bloque','supprime'));
+ALTER TABLE membres ADD COLUMN IF NOT EXISTS statut_avant_restriction TEXT;
+
+CREATE TABLE IF NOT EXISTS comptes_admin (
+  id BIGSERIAL PRIMARY KEY,
+  nom TEXT NOT NULL,
+  email TEXT NOT NULL,
+  mot_de_passe TEXT NOT NULL CHECK (mot_de_passe ~ '^[a-f0-9]{32}:[a-f0-9]{128}$'),
+  role TEXT NOT NULL CHECK (role IN ('administrateur','redacteur')),
+  actif BOOLEAN NOT NULL DEFAULT TRUE,
+  cree_le TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS comptes_admin_email_idx ON comptes_admin (lower(email));
+
+CREATE TABLE IF NOT EXISTS sessions_admin (
+  token TEXT PRIMARY KEY,
+  compte_id BIGINT NOT NULL REFERENCES comptes_admin(id) ON DELETE CASCADE,
+  expire TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_admin_expire_idx ON sessions_admin(expire);
+
+CREATE TABLE IF NOT EXISTS journal_admin (
+  id BIGSERIAL PRIMARY KEY,
+  compte_id BIGINT REFERENCES comptes_admin(id) ON DELETE SET NULL,
+  acteur TEXT NOT NULL,
+  action TEXT NOT NULL,
+  cible TEXT NOT NULL DEFAULT '',
+  cree_le TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS auteur TEXT NOT NULL DEFAULT '';
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS auteur_id BIGINT REFERENCES comptes_admin(id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS suggestions_profils (
+  id BIGSERIAL PRIMARY KEY,
+  membre_id BIGINT NOT NULL REFERENCES membres(id) ON DELETE CASCADE,
+  profil_id BIGINT NOT NULL REFERENCES membres(id) ON DELETE CASCADE,
+  texte TEXT NOT NULL CHECK (char_length(texte) BETWEEN 1 AND 1000),
+  traitee BOOLEAN NOT NULL DEFAULT FALSE,
+  cree_le TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS suggestions_profils_etat_idx ON suggestions_profils(traitee, id DESC);
+COMMIT;

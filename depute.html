@@ -15,10 +15,10 @@
  <div class="panel" id="rejoindre"><h3>Rejoindre le mouvement avec <span id="rn"></span></h3><p>Adhérez au parti Les 21 Défis : vous suivrez automatiquement ce député et recevrez ses actualités.</p><p style="margin-top:14px"><a class="btn btn-red" id="join" href="#"><i class="fa-solid fa-user-plus"></i> Adhérer et suivre</a></p></div></div>
 <aside><div class="kpi" style="margin-bottom:14px"><b id="ab">0</b><span>abonné(s)</span></div>
  <div class="panel"><button class="btn btn-primary" id="follow" style="width:100%"><i class="fa-solid fa-bell"></i> <span>Suivre</span></button><p class="hint" id="fmsg" style="margin-top:10px"></p>
- <p style="margin-top:14px"><button class="btn btn-outline sm" id="share"><i class="fa-solid fa-share-nodes"></i> Partager ce profil</button></p></div></aside>
+ <p style="margin-top:14px"><button class="btn btn-outline sm" id="share"><i class="fa-solid fa-share-nodes"></i> Partager ce profil</button></p></div><div id="suggestion-profil" hidden></div></aside>
 </div></section></div></main>
 <footer id="site-footer"></footer>
-<script src="js/i18n.js"></script><script src="js/layout.js"></script><script src="js/api.js"></script>
+<script src="js/i18n.js"></script><script src="js/layout.js"></script><script src="js/api.js"></script><script src="js/suggestion-profil.js"></script>
 <script>
 const $=id=>document.getElementById(id),code=new URLSearchParams(location.search).get('c')||'';
 const ICON={facebook:['fa-brands fa-facebook-f','fb','Facebook'],instagram:['fa-brands fa-instagram','ig','Instagram'],x:['fa-brands fa-x-twitter','xx','X'],tiktok:['fa-brands fa-tiktok','tt','TikTok'],youtube:['fa-brands fa-youtube','yt','YouTube'],whatsapp:['fa-brands fa-whatsapp','wa','WhatsApp'],linkedin:['fa-brands fa-linkedin-in','li','LinkedIn'],telegram:['fa-brands fa-telegram','tg','Telegram'],site:['fa-solid fa-globe','','Site web']};
@@ -34,6 +34,7 @@ let D=null,on=false;
  $('bio').textContent=D.bio||'Ce député n’a pas encore rédigé sa présentation.';
  $('socials').innerHTML=Object.entries(D.reseaux||{}).filter(([k])=>ICON[k]).map(([k,u])=>`<a class="${ICON[k][1]}" href="${esc(u)}" target="_blank" rel="noopener nofollow"><i class="${ICON[k][0]}"></i> ${ICON[k][2]}</a>`).join('');
  $('ab').textContent=D.abonnes;$('rn').textContent=D.prenom+' '+D.nom;$('join').href='adhesion.html?d='+encodeURIComponent(D.code);
+ mountSuggestion('suggestion-profil', { numero: D.numero });
  on=D.suivi;if(D.connecte)$('rejoindre').style.display='none';paint();
 })();
 function paint(){const b=$('follow');b.className='btn '+(on?'btn-outline':'btn-primary');b.querySelector('span').textContent=on?'Abonné':'Suivre'}
