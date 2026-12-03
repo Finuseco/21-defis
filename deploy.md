@@ -42,7 +42,7 @@ server {
 ## 4. Configuration à fournir (dans `.env`)
 - **Domaine** : `SITE_URL`.
 - **CashPay All** : `CASHPAY_API_KEY`, `CASHPAY_API_SECRET`. Enregistrer dans le tableau de bord CashPay le webhook `https://votre-domaine.com/api/webhooks/cashpay`. Les SMS passent par la même clé (solde SMS du compte CashPay).
-- **E-mail** : `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`.
+- **E-mail** : `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` et `MAIL_FROM` pour la boîte du domaine.
 - Tant que ces valeurs manquent, la recharge, les SMS et les e-mails restent désactivés (le reste du site fonctionne).
 
 ## 5. Points importants
@@ -77,3 +77,13 @@ Appliquez `db/schema.sql`, puis configurez `PATRICK_NUMERO` avec le numéro du c
 Le nouveau membre reçoit son numéro dès son inscription. Le serment, sa version et sa date d’acceptation ainsi que les réponses au questionnaire sont visibles dans **Membres → Voir l’adhésion**. La recherche du numéro exact de la pièce utilise l’empreinte existante. Le tableau de bord affiche les totaux par motif.
 
 Un membre validé peut déposer une candidature de député. Un député validé peut déposer une candidature de gouverneur. Dans **Candidatures**, ouvrez le dossier du membre et contrôlez son identité avant de choisir **Valider et certifier**. La validation met à jour le grade et le badge du profil ensemble. Les anciennes adhésions restent consultables sans réponses inventées. Pour une candidature ancienne sans serment, refusez-la et demandez à la personne de déposer une nouvelle demande avec son engagement.
+
+## 8. SMS et e-mails de bienvenue
+
+- Renseignez `CASHPAY_API_KEY` sur le serveur. Renseignez `SMS_SENDER_ID` uniquement si cet expéditeur est enregistré chez CashPay All. Attribuez une valeur stable et unique à `SMS_IDEMPOTENCY_NAMESPACE` si plusieurs bases utilisent la même clé ou le même domaine. Chaque tentative SMS conserve la même requête et la même clé d’idempotence. Un résultat incertain reste en attente de rapprochement.
+- Renseignez la boîte d’envoi du domaine dans `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` et `MAIL_FROM`. Utilisez les réglages transmis par votre hébergeur, généralement `SMTP_PORT=587` et `SMTP_SECURE=false` pour STARTTLS, ou `SMTP_PORT=465` et `SMTP_SECURE=true` pour TLS dès la connexion.
+- Une adhésion confirmée par le serveur crée une notification de bienvenue par SMS et par e-mail avec le nom, le numéro de membre et l’état de la demande. Les notifications partent en arrière-plan lorsque le canal est configuré, indépendamment des campagnes. Le dossier d’adhésion indique l’état de chaque notification.
+- Le tableau des campagnes SMS compte les demandes acceptées par CashPay. Un crédit du portefeuille couvre un segment, signature comprise. Les envois de bienvenue utilisent le compte du mouvement.
+- WhatsApp requiert un abonnement actif et un modèle approuvé pour le compte partenaire avant toute mise en service.
+
+[Documentation SMS](https://developer.cashpay-all.com/dev/api/sms) · [Authentification](https://developer.cashpay-all.com/dev/docs/authentication) · [Documentation WhatsApp](https://developer.cashpay-all.com/dev/api/whatsapp)

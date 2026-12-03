@@ -6,6 +6,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const createAdministration = require('./administration');
+const { createSms, unSegment } = require('./sms');
 const { Pool } = require('pg');
 
 const env = process.env;
@@ -16,9 +17,19 @@ const DATA_DIR = env.DATA_DIR || path.join(__dirname, '..', 'data');
 const CASHPAY_BASE = (env.CASHPAY_BASE || 'https://api.cashpay-all.com').replace(/\/$/, '');
 const CASHPAY_API_KEY = env.CASHPAY_API_KEY || '';
 const CASHPAY_API_SECRET = env.CASHPAY_API_SECRET || '';
-const SMS_SENDER_ID = env.SMS_SENDER_ID || '21Defis';
-const SMS_BATCH = +env.SMS_BATCH || 20;      // SMS envoyés par cycle
-const EMAIL_BATCH = +env.EMAIL_BATCH || 10;  // e-mails envoyés par cycle (envoi progressif, jamais d'un seul coup)
+const SMS_SENDER_ID = env.SMS_SENDER_ID || '';
+const SMS_NAMESPACE = crypto.createHash('sha256').update(env.SMS_IDEMPOTENCY_NAMESPACE || SITE_URL).digest('hex').slice(0,24);
+const cashpayCalls = [];
+async function cashpayFetch(url, options) {
+  const now = Date.now();
+  while (cashpayCalls.length && cashpayCalls[0] <= now - 60000) cashpayCalls.shift();
+  if (cashpayCalls.length >= 60) return new Response(null, { status: 429, headers: { 'Retry-After': '60' } });
+  cashpayCalls.push(now);
+  return fetch(url, options);
+}
+const sms = createSms({ base: CASHPAY_BASE, key: CASHPAY_API_KEY, sender: SMS_SENDER_ID, fetch: cashpayFetch });
+const SMS_BATCH = Math.min(25, +env.SMS_BATCH || 20);      // SMS envoyés par cycle
+const EMAIL_BATCH = Math.min(25, +env.EMAIL_BATCH || 10);  // e-mails envoyés par cycle (envoi progressif, jamais d'un seul coup)
 const WORKER_MS = +env.WORKER_MS || 15000;
 const MIN_AGE = +env.MIN_AGE || 18;
 const SESSION_DAYS = 30;
@@ -197,18 +208,16 @@ async function devis(canal, sources, deputeId, limite) {
 
 /* ---------------- Fournisseurs d'envoi ---------------- */
 const smsConfigured = () => !!CASHPAY_API_KEY;
-const emailConfigured = () => !!(env.SMTP_HOST && env.MAIL_FROM);
-async function sendSms(to, text) {
-  const r = await fetch(`${CASHPAY_BASE}/api/v1/b2b/sms/send`, { method: 'POST', signal: AbortSignal.timeout(20000),
-    headers: { Authorization: `Bearer ${CASHPAY_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ to: '+' + to, message: text, senderId: SMS_SENDER_ID }) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.success === false) throw new Error(j.error || j.code || 'SMS refusé (' + r.status + ')');
-}
+const emailConfigured = () => !!(env.SMTP_HOST && env.MAIL_FROM && env.SMTP_USER && env.SMTP_PASS);
+const campaignSms = (message, signature) => `${message}\n- ${signature}`;
 let mailer = null;
-async function sendMail(to, subject, text) {
+async function sendMail(to, subject, text, { transactionnel = false, messageId } = {}) {
   if (!mailer) {
     const nm = require('nodemailer');
-    mailer = nm.createTransport({ host: env.SMTP_HOST, port: +env.SMTP_PORT || 587, secure: env.SMTP_SECURE === 'true', auth: env.SMTP_USER ? { user: env.SMTP_USER, pass: env.SMTP_PASS } : undefined });
+    const port = +env.SMTP_PORT || 587;
+    const secure = env.SMTP_SECURE === 'true' || (env.SMTP_SECURE == null && port === 465);
+    mailer = nm.createTransport({ host: env.SMTP_HOST, port, secure, requireTLS: !secure,
+      auth: { user: env.SMTP_USER, pass: env.SMTP_PASS }, connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000 });
   }
   const tok = hmac('unsub:' + to.toLowerCase()), link = `${SITE_URL}/api/desabonner?e=${encodeURIComponent(to)}&t=${tok}`;
   const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -216,11 +225,14 @@ async function sendMail(to, subject, text) {
 <div style="background:#0b1a52;color:#fff;padding:18px 22px;font-weight:800;font-size:18px">Les 21 Défis — pour un Congo futur et prospère</div>
 <div style="height:5px;background:linear-gradient(90deg,#1f3a9c 33%,#f7d618 33% 66%,#ce1126 66%)"></div>
 <div style="padding:24px 22px;color:#1c2547;font-size:16px;line-height:1.6">${esc(text).replace(/\n/g, '<br>')}</div>
-<div style="padding:14px 22px;background:#f4f6fc;color:#4f5b86;font-size:12px">Vous recevez ce message car vous êtes membre ou contact des 21 Défis. <a href="${link}" style="color:#1f3a9c">Se désabonner</a></div></div>`;
-  await mailer.sendMail({ from: env.MAIL_FROM, to, subject, text: text + `\n\nSe désabonner : ${link}`, html, headers: { 'List-Unsubscribe': `<${link}>` } });
+${transactionnel ? '' : `<div style="padding:14px 22px;background:#f4f6fc;color:#4f5b86;font-size:12px">Vous recevez ce message car vous êtes membre ou contact des 21 Défis. <a href="${esc(link)}" style="color:#1f3a9c">Se désabonner</a></div>`}</div>`;
+  const info = await mailer.sendMail({ from: env.MAIL_FROM, to, subject, messageId, html,
+    text: transactionnel ? text : text + `\n\nSe désabonner : ${link}`,
+    ...(transactionnel ? {} : { headers: { 'List-Unsubscribe': `<${link}>` } }) });
+  return info.messageId;
 }
 async function cashpayCheckout(p) {
-  const r = await fetch(`${CASHPAY_BASE}/api/v1/b2b/payments/checkout`, { method: 'POST', signal: AbortSignal.timeout(20000),
+  const r = await cashpayFetch(`${CASHPAY_BASE}/api/v1/b2b/payments/checkout`, { method: 'POST', signal: AbortSignal.timeout(20000),
     headers: { Authorization: `Bearer ${CASHPAY_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.success || !j.redirectUrl) throw new Error(j.error || 'Paiement indisponible (' + r.status + ')');
@@ -228,31 +240,86 @@ async function cashpayCheckout(p) {
 }
 
 /* ---------------- Worker d'envoi progressif ---------------- */
+async function sendWelcome(channel) {
+  const item = await q1(`WITH prochain AS (
+    SELECT n.id FROM notifications_adhesion n JOIN membres m ON m.id=n.membre_id
+    WHERE n.canal=$1 AND n.statut IN ('attente','envoi') AND n.nouvel_essai<=now()
+      AND m.statut IN ('en_attente','valide')
+    ORDER BY n.nouvel_essai,n.id LIMIT 1 FOR UPDATE OF n SKIP LOCKED
+  )
+  UPDATE notifications_adhesion n SET statut='envoi', nouvel_essai=now()+interval '5 minutes'
+  FROM prochain p,membres m WHERE n.id=p.id AND m.id=n.membre_id
+  RETURNING n.*, m.numero::text, m.prenom,m.nom,m.telephone,m.email`, [channel]);
+  if (!item) return;
+  const nom = `${item.prenom} ${item.nom}`;
+  const key = `21defis-${SMS_NAMESPACE}-welcome-${item.id}`;
+  try {
+    let operation;
+    if (channel === 'sms') {
+      const requete = item.requete || { key, body: sms.payload(item.telephone, `Bienvenue aux 21 Defis, ${nom}. Votre demande d'adhesion est recue. Membre n° ${item.numero}.`) };
+      if (!item.requete) await q('UPDATE notifications_adhesion SET requete=$1 WHERE id=$2', [requete,item.id]);
+      operation = await sms.send(requete.body,requete.key);
+    } else {
+      operation = await sendMail(item.email, 'Bienvenue aux 21 Défis', `Bonjour ${nom},\n\nNous avons reçu votre adhésion. Votre numéro de membre est ${item.numero}.\nConsultez votre espace membre pour suivre votre dossier.\n\nLes 21 Défis`,
+        { transactionnel: true, messageId: `<${key}@${new URL(SITE_URL).hostname}>` });
+    }
+    await q("UPDATE notifications_adhesion SET statut='acceptee', operation=$1, traite_le=now(), erreur=NULL WHERE id=$2", [operation,item.id]);
+  } catch (error) {
+    if (channel === 'sms' && error.retryable) {
+      await q("UPDATE notifications_adhesion SET nouvel_essai=now()+$1*interval '1 second', erreur=$2 WHERE id=$3",
+        [error.seconds,error.message,item.id]);
+    } else if (channel === 'email' && (!error.responseCode || error.responseCode < 500 || error.responseCode === 535)) {
+      await q("UPDATE notifications_adhesion SET erreur='Échec SMTP temporaire' WHERE id=$1", [item.id]);
+    } else {
+      await q("UPDATE notifications_adhesion SET statut='echec', traite_le=now(), erreur=$1 WHERE id=$2",
+        [channel === 'email' ? 'Rejet SMTP définitif' : error.message,item.id]);
+    }
+  }
+}
+
 let busy = false;
 async function worker() {
   if (busy) return; busy = true;
   try {
     for (const [canal, batch, ok] of [['sms', SMS_BATCH, smsConfigured()], ['email', EMAIL_BATCH, emailConfigured()]]) {
       if (!ok) continue;
-      const rows = await q(`UPDATE campagne_envois SET statut='envoi' WHERE id IN (
-        SELECT e.id FROM campagne_envois e JOIN campagnes c ON c.id=e.campagne_id JOIN membres m ON m.id=c.depute_id WHERE c.statut='en_cours' AND c.canal=$1 AND e.statut='attente' AND m.statut='valide' AND m.grade<>'membre'
-        ORDER BY e.id LIMIT $2 FOR UPDATE OF e SKIP LOCKED) RETURNING id, campagne_id, nom, telephone, email`, [canal, batch]);
+      await sendWelcome(canal);
+      const rows = await q(`UPDATE campagne_envois SET statut='envoi', nouvel_essai=now()+interval '20 minutes' WHERE id IN (
+        SELECT e.id FROM campagne_envois e JOIN campagnes c ON c.id=e.campagne_id JOIN membres m ON m.id=c.depute_id
+        WHERE c.canal=$1 AND e.nouvel_essai<=now() AND (
+          (c.statut='en_cours' AND (e.statut='attente' OR (e.statut='envoi' AND e.sms_requete IS NULL)) AND m.statut='valide' AND m.grade<>'membre')
+          OR ($1='sms' AND e.statut='envoi' AND e.sms_requete IS NOT NULL)
+        )
+        ORDER BY e.nouvel_essai,e.id LIMIT $2 FOR UPDATE OF e SKIP LOCKED)
+        RETURNING id, campagne_id, nom, telephone, email,sms_requete`, [canal, batch]);
       for (const e of rows) {
-        const c = await q1(`SELECT c.*, m.prenom, m.nom AS mnom FROM campagnes c JOIN membres m ON m.id=c.depute_id
-          WHERE c.id=$1 AND c.statut='en_cours' AND m.statut='valide' AND m.grade<>'membre'`, [e.campagne_id]);
-        if (!c) {
-          const pending = await q1(`UPDATE campagne_envois e SET statut='attente' FROM campagnes c
-            WHERE e.id=$1 AND c.id=e.campagne_id AND c.statut<>'annulee' AND e.statut='envoi' RETURNING e.id`, [e.id]);
-          if (!pending) await q('SELECT fn_rembourser_envoi($1,$2)', [e.id, 'Campagne annulée avant envoi']);
+        const c = await q1(`SELECT c.*, m.prenom, m.nom AS mnom, m.statut AS compte, m.grade FROM campagnes c
+          JOIN membres m ON m.id=c.depute_id WHERE c.id=$1`, [e.campagne_id]);
+        if (!c) continue;
+        if (!e.sms_requete && (c.statut!=='en_cours' || c.compte!=='valide' || c.grade==='membre')) {
+          if (c.statut==='annulee') await q('SELECT fn_rembourser_envoi($1,$2)', [e.id, 'Campagne annulée avant envoi']);
+          else await q("UPDATE campagne_envois SET statut='attente' WHERE id=$1 AND statut='envoi'", [e.id]);
           continue;
         }
         const sig = c.signature === 'depute' ? `${c.prenom} ${c.mnom}, Les 21 Défis` : 'Les 21 Défis';
+        let operation = null;
         try {
-          if (canal === 'sms') await sendSms(e.telephone, `${c.message}\n— ${sig}`);
-          else await sendMail(e.email, c.sujet || 'Message des 21 Défis', `${c.message}\n\n— ${sig}`);
-          await q(`UPDATE campagne_envois SET statut='envoye', envoye_le=now() WHERE id=$1 RETURNING id`, [e.id]);
-          await q(`UPDATE campagnes SET envoyes=envoyes+1 WHERE id=$1 RETURNING id`, [c.id]);
-        } catch (err) { await q('SELECT fn_rembourser_envoi($1,$2)', [e.id, err.message]); }
+          if (canal === 'sms') {
+            const requete = e.sms_requete || { key: `21defis-${SMS_NAMESPACE}-campaign-${e.id}`,
+              body: sms.payload(e.telephone, campaignSms(c.message,sig)) };
+            if (!e.sms_requete) await q('UPDATE campagne_envois SET sms_requete=$1 WHERE id=$2', [requete,e.id]);
+            operation = await sms.send(requete.body,requete.key);
+          } else await sendMail(e.email, c.sujet || 'Message des 21 Défis', `${c.message}\n\n— ${sig}`);
+        } catch (err) {
+          if (canal === 'sms' && err.retryable) await q("UPDATE campagne_envois SET nouvel_essai=now()+$1*interval '1 second', erreur=$2 WHERE id=$3",
+            [err.seconds,err.message,e.id]);
+          else await q('SELECT fn_rembourser_envoi($1,$2)', [e.id,canal === 'sms' ? err.message : 'Échec SMTP']);
+          continue;
+        }
+        await q(`WITH accepte AS (
+          UPDATE campagne_envois SET statut='envoye', envoye_le=now(), sms_operation=$1, erreur=NULL
+          WHERE id=$2 AND statut='envoi' RETURNING campagne_id
+        ) UPDATE campagnes c SET envoyes=c.envoyes+1 FROM accepte a WHERE a.campagne_id=c.id`, [operation,e.id]);
       }
     }
     await q(`UPDATE campagnes SET statut='terminee', fini_le=now() WHERE statut='en_cours' AND NOT EXISTS (SELECT 1 FROM campagne_envois e WHERE e.campagne_id=campagnes.id AND e.statut IN ('attente','envoi')) RETURNING id`);
@@ -359,6 +426,7 @@ const routes = {
           const p = await q1(`SELECT m.id FROM membres m JOIN deputes dd ON dd.membre_id=m.id WHERE m.code_parrainage=$1 AND m.grade<>'membre' AND m.statut='valide'`, [code]);
           if (p) { await q('UPDATE membres SET parrain_id=$1 WHERE id=$2 RETURNING id', [p.id, r.id]); await q(`INSERT INTO abonnements(membre_id,depute_id,source) VALUES($1,$2,'lien') ON CONFLICT DO NOTHING RETURNING membre_id`, [r.id, p.id]); }
         }
+        await q("INSERT INTO notifications_adhesion(membre_id,canal) VALUES($1,'sms'),($1,'email')", [r.id]);
         await startSession(req, res, r.id, 201, { numero: r.numero, statut: 'en_attente' });
       }, req, res, d, url, ip);
     } catch (e) {
@@ -494,6 +562,9 @@ const routes = {
     if (!['sms', 'email'].includes(canal)) return fail(res, 400, 'Canal invalide.');
     const nom = clean(d.nom, 100), message = clean(d.message, canal === 'sms' ? 320 : 5000), sujet = clean(d.sujet, 150);
     if (!nom || message.length < 5) return fail(res, 400, 'Nom de campagne et message requis.');
+    const signature = d.signature === '21defis' ? 'Les 21 Défis' : `${m.prenom} ${m.nom}, Les 21 Défis`;
+    if (canal === 'sms' && (!unSegment(campaignSms(message,signature)) || d.message?.length > 320))
+      return fail(res, 400, 'Raccourcissez le SMS, signature comprise. Un crédit couvre un segment (160 caractères GSM ou 70 en Unicode).');
     if (canal === 'email' && !sujet) return fail(res, 400, 'Objet du mail requis.');
     if (!sources.length) return fail(res, 400, 'Choisissez au moins un groupe de destinataires.');
     if (canal === 'sms' ? !smsConfigured() : !emailConfigured()) return fail(res, 503, `L’envoi de ${canal === 'sms' ? 'SMS' : 'e-mails'} n’est pas encore activé sur le serveur.`);
@@ -592,7 +663,8 @@ const routes = {
     const membre = await q1(`SELECT m.numero::text, m.prenom, m.nom, m.statut, e.version,e.texte,e.accepte_le,
       concat_ws(' ',p.prenom,p.nom) AS president,
       ARRAY(SELECT mo.libelle FROM reponses_adhesion r JOIN motifs_adhesion mo ON mo.code=r.motif_code
-        WHERE r.membre_id=m.id ORDER BY mo.ordre) AS motifs
+        WHERE r.membre_id=m.id ORDER BY mo.ordre) AS motifs,
+      (SELECT jsonb_object_agg(n.canal,n.statut) FROM notifications_adhesion n WHERE n.membre_id=m.id) AS notifications
       FROM membres m LEFT JOIN engagements_adhesion e ON e.membre_id=m.id
       LEFT JOIN membres p ON p.id=e.profil_president_id WHERE m.numero=$1`, [numero]);
     if (!membre) return fail(res, 404, 'Membre introuvable.');
@@ -714,6 +786,6 @@ http.createServer(async (req, res) => {
   } catch (e) { console.error(e); if (!res.headersSent) fail(res, 500, e.message === 'Requête trop volumineuse.' ? e.message : 'Erreur serveur'); }
 }).listen(PORT, '127.0.0.1', async () => {
   console.log('21 Défis API sur 127.0.0.1:' + PORT);
-  await q(`UPDATE campagne_envois SET statut='attente' WHERE statut='envoi' RETURNING id`).catch(e => console.error('Base de données :', e.message));
+  await q(`UPDATE campagne_envois SET statut='attente' WHERE statut='envoi' AND sms_requete IS NULL AND nouvel_essai<=now() RETURNING id`).catch(e => console.error('Base de données :', e.message));
   setInterval(worker, WORKER_MS);
 });

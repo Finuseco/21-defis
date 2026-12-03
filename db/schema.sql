@@ -403,3 +403,25 @@ CREATE UNIQUE INDEX IF NOT EXISTS candidature_attente_unique ON candidatures(mem
 CREATE INDEX IF NOT EXISTS candidatures_certification_idx ON candidatures(membre_id,fonction) WHERE statut='retenue' AND verifie;
 CREATE INDEX IF NOT EXISTS candidatures_examine_par_idx ON candidatures(examine_par);
 COMMIT;
+
+BEGIN;
+ALTER TABLE campagne_envois ADD COLUMN IF NOT EXISTS sms_requete JSONB;
+ALTER TABLE campagne_envois ADD COLUMN IF NOT EXISTS sms_operation TEXT;
+ALTER TABLE campagne_envois ADD COLUMN IF NOT EXISTS nouvel_essai TIMESTAMPTZ NOT NULL DEFAULT now();
+
+CREATE TABLE IF NOT EXISTS notifications_adhesion (
+  id BIGSERIAL PRIMARY KEY,
+  membre_id BIGINT NOT NULL REFERENCES membres(id) ON DELETE CASCADE,
+  canal TEXT NOT NULL CHECK (canal IN ('sms','email')),
+  statut TEXT NOT NULL DEFAULT 'attente' CHECK (statut IN ('attente','envoi','acceptee','echec')),
+  requete JSONB,
+  operation TEXT,
+  erreur TEXT,
+  nouvel_essai TIMESTAMPTZ NOT NULL DEFAULT now(),
+  cree_le TIMESTAMPTZ NOT NULL DEFAULT now(),
+  traite_le TIMESTAMPTZ,
+  UNIQUE (membre_id, canal)
+);
+CREATE INDEX IF NOT EXISTS notifications_adhesion_file_idx ON notifications_adhesion(canal,nouvel_essai,id)
+  WHERE statut IN ('attente','envoi');
+COMMIT;

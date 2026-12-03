@@ -239,6 +239,13 @@ async function viewAdhesion(numero) {
       <blockquote>${esc(d.texte)}</blockquote><p>Profil suivi à l’adhésion : ${esc(d.president)}</p>
       <p><b>Motivations</b></p><ul>${d.motifs.map(m => `<li>${esc(m)}</li>`).join('')}</ul>` :
       '<p>Adhésion enregistrée avant la mise en place du serment et du questionnaire.</p>');
+  if (d.notifications) {
+    const etats = { attente: 'en attente', envoi: 'en cours', acceptee: 'acceptée par le fournisseur', echec: 'en échec' };
+    const notifications = document.createElement('p');
+    notifications.textContent = 'Bienvenue · ' + Object.entries(d.notifications)
+      .map(([canal, statut]) => `${canal === 'sms' ? 'SMS' : 'E-mail'} : ${etats[statut] || statut}`).join(' · ');
+    $('adhesion-details').append(notifications);
+  }
   $('adhesion-dossier').hidden = false;
   $('adhesion-dossier').scrollIntoView({ block: 'center' });
 }
