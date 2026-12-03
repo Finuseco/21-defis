@@ -9,7 +9,7 @@
 <div id="pf-err" class="container" style="padding:80px 0;display:none"><h2>Profil introuvable</h2><p>Ce député n'existe pas ou n'est plus actif. <a href="deputes.html" style="color:var(--blue);font-weight:700">Voir tous les députés</a></p></div>
 <div id="pf" style="display:none">
 <section class="pf-hero" id="hero"><div class="container"><div class="pf-photo" id="photo"></div><div>
- <div id="tags"></div><h1 id="nom"></h1><p class="slogan" id="slogan"></p></div></div></section>
+ <div id="tags"></div><h1 id="nom"></h1><span id="certification" class="tag" hidden><i class="fa-solid fa-circle-check" style="color:#55b8ff" aria-hidden="true"></i> Profil certifié par les 21 Défis</span><p class="slogan" id="slogan"></p></div></div></section>
 <section class="section"><div class="container layout-2"><div>
  <div class="panel"><h3>Présentation</h3><p id="bio" style="white-space:pre-line"></p><div class="socials" id="socials" style="margin-top:18px"></div></div>
  <div class="panel" id="rejoindre"><h3>Rejoindre le mouvement avec <span id="rn"></span></h3><p>Adhérez au parti Les 21 Défis : vous suivrez automatiquement ce député et recevrez ses actualités.</p><p style="margin-top:14px"><a class="btn btn-red" id="join" href="#"><i class="fa-solid fa-user-plus"></i> Adhérer et suivre</a></p></div></div>
@@ -18,7 +18,7 @@
  <p style="margin-top:14px"><button class="btn btn-outline sm" id="share"><i class="fa-solid fa-share-nodes"></i> Partager ce profil</button></p></div><div id="suggestion-profil" hidden></div></aside>
 </div></section></div></main>
 <footer id="site-footer"></footer>
-<script src="js/i18n.js"></script><script src="js/layout.js"></script><script src="js/api.js"></script><script src="js/suggestion-profil.js"></script>
+<script src="js/i18n.js"></script><script src="js/layout.js"></script><script src="js/api.js?v=13"></script><script src="js/suggestion-profil.js"></script>
 <script>
 const $=id=>document.getElementById(id),code=new URLSearchParams(location.search).get('c')||'';
 const ICON={facebook:['fa-brands fa-facebook-f','fb','Facebook'],instagram:['fa-brands fa-instagram','ig','Instagram'],x:['fa-brands fa-x-twitter','xx','X'],tiktok:['fa-brands fa-tiktok','tt','TikTok'],youtube:['fa-brands fa-youtube','yt','YouTube'],whatsapp:['fa-brands fa-whatsapp','wa','WhatsApp'],linkedin:['fa-brands fa-linkedin-in','li','LinkedIn'],telegram:['fa-brands fa-telegram','tg','Telegram'],site:['fa-solid fa-globe','','Site web']};
@@ -33,6 +33,7 @@ let D=null,on=false;
  $('slogan').textContent=D.slogan?'« '+D.slogan+' »':'';
  $('bio').textContent=D.bio||'Ce député n’a pas encore rédigé sa présentation.';
  $('socials').innerHTML=Object.entries(D.reseaux||{}).filter(([k])=>ICON[k]).map(([k,u])=>`<a class="${ICON[k][1]}" href="${esc(u)}" target="_blank" rel="noopener nofollow"><i class="${ICON[k][0]}"></i> ${ICON[k][2]}</a>`).join('');
+ $('certification').hidden = !D.certifie;
  $('ab').textContent=D.abonnes;$('rn').textContent=D.prenom+' '+D.nom;$('join').href='adhesion.html?d='+encodeURIComponent(D.code);
  mountSuggestion('suggestion-profil', { numero: D.numero });
  on=D.suivi;if(D.connecte)$('rejoindre').style.display='none';paint();

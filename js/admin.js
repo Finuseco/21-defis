@@ -34,12 +34,15 @@ function showLogin() {
   clearTimeout(memberSearchTimer);
   articles = [];
   hidePiece();
+  hideAdhesion();
   $('af').reset();
   $('aid').value = '';
   document.querySelectorAll('.admin-section table, #admin-totals').forEach(node => node.replaceChildren());
   $('admin-account').textContent = '';
   $('cnt').textContent = '';
   $('member-filter').value = '';
+  $('numero-piece').value = '';
+  document.querySelectorAll('[data-table-filter]').forEach(input => { input.value = ''; });
   $('admin-space').hidden = true;
   $('admin-login').hidden = false;
 }
@@ -49,9 +52,22 @@ function error(problem) {
   $('err').textContent = problem.message;
 }
 
+function filterTable(input) {
+  const query = input.value.trim().toLocaleLowerCase('fr-CD');
+  $(input.dataset.tableFilter).querySelectorAll('tbody tr').forEach(line => {
+    line.hidden = !line.textContent.toLocaleLowerCase('fr-CD').includes(query);
+  });
+}
+
+document.querySelectorAll('[data-table-filter]').forEach(input => {
+  input.addEventListener('input', () => filterTable(input));
+});
+
 function table(id, headers, rows) {
   $(id).innerHTML = '<thead><tr>' + headers.map(value => `<th scope="col">${esc(value)}</th>`).join('') +
     '</tr></thead><tbody>' + (rows.length ? rows.join('') : `<tr><td colspan="${headers.length}">Aucun résultat.</td></tr>`) + '</tbody>';
+  const input = document.querySelector(`[data-table-filter="${id}"]`);
+  if (input) filterTable(input);
 }
 
 const row = values => '<tr>' + values.map(value => `<td>${esc(value)}</td>`).join('') + '</tr>';
@@ -71,6 +87,7 @@ function dashboard(d) {
     d.evolution.map(p => row([p.mois, number(p.inscriptions), number(p.abonnements), number(p.publications)])));
   table('admin-profiles', ['Profil', 'Grade', 'Province', 'État', 'Abonnés', 'Nouveaux sur 30 j'],
     d.profils.map(p => row([`${p.prenom} ${p.nom} · ${p.numero}`, GRADE[p.grade], p.province || '—', labels[p.statut], number(p.abonnes), number(p.abonnes_30j)])));
+  table('admin-motifs', ['Motif', 'Réponses'], (d.motifs || []).map(m => row([m.libelle,number(m.total)])));
   table('admin-journal', ['Date', 'Compte', 'Action', 'Cible'],
     d.journal.map(a => row([date(a.cree_le), a.acteur, a.action, a.cible || '—'])));
   table('admin-activity', ['Activité', 'État', 'Total'],
@@ -89,8 +106,8 @@ function renderMembers(data) {
     const removed = m.statut === 'supprime';
     const restricted = ['suspendu', 'bloque'].includes(m.statut);
     const grade = removed ? esc(GRADE[m.grade]) : `<select aria-label="Grade du membre ${esc(m.numero)}" data-grade="${esc(m.numero)}">` +
-      Object.entries(GRADE).map(([key, text]) => `<option value="${key}"${m.grade === key ? ' selected' : ''}>${text}</option>`).join('') + '</select>';
-    let actions = '';
+      Object.entries(GRADE).filter(([key]) => key === m.grade || !['depute','gouverneur'].includes(key)).map(([key, text]) => `<option value="${key}"${m.grade === key ? ' selected' : ''}>${text}</option>`).join('') + '</select>';
+    let actions = button('Voir l’adhésion', { adhesion: m.numero });
     if (!removed) {
       if (restricted) actions += button('Rétablir', { member: m.numero, action: 'retablir' });
       else actions += button('Valider', { member: m.numero, status: 'valide' }) + button('Refuser', { member: m.numero, status: 'refuse' });
@@ -109,10 +126,11 @@ function renderMembers(data) {
 const loaders = {
   overview: ['/api/admin/tableau', dashboard],
   members: ['/api/admin/membres', renderMembers],
-  applications: ['/api/admin/candidatures', data => table('tc', ['Membre', 'Mandat / province', 'Profession', 'Motivation', 'État', 'Actions'],
-    data.map(c => `<tr><td>${esc(c.numero)}<br>${esc(c.prenom)} ${esc(c.nom)}</td><td>${esc(c.type_mandat)} · ${esc(c.province)}<br>${esc(c.secteur)}</td>
-      <td>${esc(c.profession)}</td><td>${esc(c.motivation)}</td><td>${esc(labels[c.statut] || c.statut)}</td>
-      <td><div class="admin-table-actions">${button('Retenir', { candidature: c.id, status: 'retenue' })}${button('Refuser', { candidature: c.id, status: 'refusee' })}</div></td></tr>`))],
+  applications: ['/api/admin/candidatures', data => table('tc', ['Membre', 'Fonction / province', 'Profession', 'Motivation', 'Engagement', 'État', 'Actions'],
+    data.map(c => `<tr><td>${esc(c.numero)}<br>${esc(c.prenom)} ${esc(c.nom)}</td><td>${esc(GRADE[c.fonction])} · ${esc(c.type_mandat)} · ${esc(c.province)}<br>${esc(c.secteur)}</td>
+      <td>${esc(c.profession)}</td><td>${esc(c.motivation)}</td><td>${c.engagement_le ? esc(date(c.engagement_le)) : 'À renouveler'}</td><td>${esc(labels[c.statut] || c.statut)}</td>
+      <td><div class="admin-table-actions">${button('Voir le membre', { dossier: c.numero })}${c.statut === 'en_attente' ?
+        (c.engagement_le ? button('Valider et certifier', { candidature: c.id, status: 'retenue' }) : '') + button('Refuser', { candidature: c.id, status: 'refusee' }) : ''}</div></td></tr>`))],
   suggestions: ['/api/admin/suggestions', data => table('admin-suggestion-list', ['Date', 'Profil', 'Auteur', 'Suggestion', 'État', 'Action'],
     data.map(s => `<tr><td>${esc(date(s.cree_le))}</td><td>${esc(s.profil)} · ${esc(s.numero)}</td><td>${esc(s.auteur)}</td>
       <td class="admin-suggestion-text">${esc(s.texte)}</td><td>${s.traitee ? 'Traitée' : 'À traiter'}</td>
@@ -208,6 +226,39 @@ $('tm').addEventListener('change', async event => {
   finally { select.disabled = false; }
 });
 
+function hideAdhesion() {
+  $('adhesion-dossier').hidden = true;
+  $('adhesion-details').replaceChildren();
+}
+
+async function viewAdhesion(numero) {
+  const d = await api('/api/admin/adhesion?numero=' + encodeURIComponent(numero));
+  if (!account || active !== 'members') return;
+  $('adhesion-details').innerHTML = `<p><b>${esc(d.prenom)} ${esc(d.nom)}</b> · n° ${esc(d.numero)} · ${esc(labels[d.statut])}</p>` +
+    (d.accepte_le ? `<p><b>Serment accepté</b> · ${esc(date(d.accepte_le))} · ${esc(d.version)}</p>
+      <blockquote>${esc(d.texte)}</blockquote><p>Profil suivi à l’adhésion : ${esc(d.president)}</p>
+      <p><b>Motivations</b></p><ul>${d.motifs.map(m => `<li>${esc(m)}</li>`).join('')}</ul>` :
+      '<p>Adhésion enregistrée avant la mise en place du serment et du questionnaire.</p>');
+  $('adhesion-dossier').hidden = false;
+  $('adhesion-dossier').scrollIntoView({ block: 'center' });
+}
+
+async function findMember(numero) {
+  $('member-filter').value = numero;
+  memberPage = 1;
+  await load('members');
+  await viewAdhesion(numero);
+}
+$('close-adhesion').addEventListener('click', hideAdhesion);
+$('recherche-piece').addEventListener('submit', async event => {
+  event.preventDefault();
+  try {
+    const membre = await api('/api/admin/recherche-piece', { piece: $('numero-piece').value });
+    $('numero-piece').value = '';
+    await findMember(membre.numero);
+  } catch (problem) { error(problem); }
+});
+
 async function viewPiece(numero) {
   const query = `?numero=${encodeURIComponent(numero)}`;
   const [detail, response] = await Promise.all([api('/api/admin/membre-detail' + query), fetch('/api/admin/piece' + query)]);
@@ -230,11 +281,13 @@ $('admin-space').addEventListener('click', async event => {
   const control = event.target.closest('button');
   if (!control || !account) return;
   const d = control.dataset;
-  if (d.section) { hidePiece(); await load(d.section); return; }
+  if (d.section) { hidePiece(); hideAdhesion(); await load(d.section); return; }
   if (!Object.keys(d).length) return;
   control.disabled = true;
   try {
     if (d.piece) return await viewPiece(d.piece);
+    if (d.adhesion) return await viewAdhesion(d.adhesion);
+    if (d.dossier) return await findMember(d.dossier);
     if (d.edit) {
       const article = articles.find(a => String(a.id) === d.edit);
       if (!article) return;
@@ -248,7 +301,11 @@ $('admin-space').addEventListener('click', async event => {
       if (d.action) await api('/api/admin/compte', { numero: d.member, action: d.action });
       else await api('/api/admin/membre', { numero: d.member, statut: d.status });
     }
-    if (d.candidature) await api('/api/admin/candidature', { id: d.candidature, statut: d.status });
+    if (d.candidature) {
+      const verifie = d.status === 'retenue';
+      if (verifie && !confirm('Confirmez-vous avoir vérifié manuellement l’identité, la pièce et le dossier de cette personne ?')) return;
+      await api('/api/admin/candidature', { id: d.candidature, statut: d.status, verifie });
+    }
     if (d.suggestion) await api('/api/admin/suggestion', { id: d.suggestion, traitee: d.done === 'true' });
     if (d.article) {
       if (!confirm('Supprimer cet article ?')) return;

@@ -27,7 +27,10 @@ if (DATA_KEY.length < 16) { console.error('DATA_KEY (16 caractères minimum) est
 if (!env.DATABASE_URL && !env.PGHOST && !env.PGDATABASE) { console.error('DATABASE_URL est obligatoire (ex. postgres://user:mdp@localhost:5432/defis).'); process.exit(1); }
 
 const PROVINCES = ['Kinshasa','Kongo Central','Kwango','Kwilu','Mai-Ndombe','Équateur','Tshuapa','Mongala','Nord-Ubangi','Sud-Ubangi','Haut-Uélé','Bas-Uélé','Ituri','Tshopo','Haut-Lomami','Haut-Katanga','Lualaba','Tanganyika','Maniema','Nord-Kivu','Sud-Kivu','Kasaï','Kasaï Central','Kasaï Oriental','Lomami','Sankuru'];
-const GRADES = ['membre', 'depute', 'coordinateur', 'candidat'];
+const GRADES = ['membre', 'depute', 'gouverneur', 'coordinateur', 'candidat'];
+const SERMENT_ADHESION = 'Je m’engage à respecter les statuts et la charte des 21 Défis, à agir pacifiquement, à respecter les personnes et à servir l’intérêt général.';
+const SERMENT_MANDAT = 'Je m’engage à servir la population avec intégrité, à respecter les lois et les statuts du mouvement et à rendre compte de mes responsabilités.';
+const SERMENT_VERSION = 'adhesion-v1';
 const CATEGORIES = ['actualite', 'politique', 'visite', 'evenement'];
 const PIECES = ['carte_electeur', 'passeport', 'permis', 'carte_identite'];
 const SOURCES = ['abonnes', 'province', 'tous', 'contacts'];
@@ -117,7 +120,7 @@ const adminActions = {
   'article/supprimer': 'Suppression d’article', 'suggestion': 'Traitement de suggestion'
 };
 
-async function adminWrite(handler, req, res, data, url, ip, raw) {
+async function transactionWrite(handler, req, res, data, url, ip, raw) {
   const client = await pool.connect();
   const context = { client, response: res };
   try {
@@ -125,7 +128,7 @@ async function adminWrite(handler, req, res, data, url, ip, raw) {
     await adminTransaction.run(context, async () => {
       await handler(req, res, data, url, ip, raw);
       const action = adminActions[url.pathname.slice('/api/admin/'.length)];
-      if (context.reply?.[0] < 400 && action) {
+      if (context.reply?.[0] < 400 && action && req.admin) {
         const target = clean(data.numero ?? data.id ?? context.reply[1].id ?? '', 32);
         const detail = clean(data.action ?? data.statut ?? data.grade ?? '', 32);
         await q('INSERT INTO journal_admin(compte_id,acteur,action,cible) VALUES ($1,$2,$3,$4)', [
@@ -146,7 +149,8 @@ async function adminWrite(handler, req, res, data, url, ip, raw) {
 /* ---------------- Requêtes partagées ---------------- */
 const FOLLOWERS = `(SELECT count(*)::int FROM abonnements a JOIN membres s ON s.id=a.membre_id WHERE a.depute_id=m.id AND s.statut='valide')`;
 const PUBLIC_DEPUTE = `m.numero::text AS numero, m.prenom, m.nom, m.postnom, m.grade, m.code_parrainage AS code, d.province, d.type_mandat, d.secteur, d.profession, d.bio, d.slogan, d.couleur, d.couverture, d.reseaux,
-  CASE WHEN d.photo_fichier IS NOT NULL THEN '/api/photo?n=' || m.numero ELSE '' END AS photo, ${FOLLOWERS} AS abonnes`;
+  CASE WHEN d.photo_fichier IS NOT NULL THEN '/api/photo?n=' || m.numero ELSE '' END AS photo, ${FOLLOWERS} AS abonnes,
+  EXISTS (SELECT 1 FROM candidatures c WHERE c.membre_id=m.id AND c.fonction=m.grade AND c.statut='retenue' AND c.verifie AND c.revoque_le IS NULL) AS certifie`;
 const deputeRow = r => r && { ...r, numero: +r.numero };
 async function stats(province) {
   const rows = await q(`SELECT province, count(*)::int membres, (count(*) FILTER (WHERE grade<>'membre'))::int deputes FROM membres WHERE statut='valide' GROUP BY province`);
@@ -302,11 +306,18 @@ const routes = {
   },
 
   /* ---------- Adhésion & compte ---------- */
+  'GET /api/adhesion/options': async (req, res) => {
+    const president = PATRICK_NUMERO && await q1(`SELECT concat_ws(' ',m.prenom,m.nom) AS nom, m.code_parrainage AS code
+      FROM membres m JOIN deputes p ON p.membre_id=m.id WHERE m.numero=$1 AND m.grade='candidat' AND m.statut='valide'`, [PATRICK_NUMERO]);
+    send(res, 200, { president: president || null, motifs: await q('SELECT code,libelle FROM motifs_adhesion ORDER BY ordre'),
+      serment: SERMENT_ADHESION, version: SERMENT_VERSION });
+  },
+  'GET /api/candidature/engagement': (req, res) => send(res, 200, { serment: SERMENT_MANDAT }),
   'POST /api/adhesion': async (req, res, d, url, ip) => {
     if (limited('adh:' + ip, 10)) return fail(res, 429, 'Trop de tentatives, réessayez dans une minute.');
     const m = { prenom: clean(d.prenom, 80), nom: clean(d.nom, 80), postnom: clean(d.postnom, 80), email: clean(d.email, 160).toLowerCase(), telephone: normPhone(d.telephone),
       pays: clean(d.pays, 80) || 'RD Congo', province: PROVINCES.includes(d.province) ? d.province : '', region: clean(d.region, 120), ville: clean(d.ville, 80),
-      type: ['membre', 'sympathisant', 'benevole'].includes(d.type) ? d.type : 'membre', message: clean(d.message, 1500), piece_type: d.piece_type, piece: normPiece(d.piece_numero) };
+      type: 'membre', message: clean(d.message, 1500), piece_type: d.piece_type, piece: normPiece(d.piece_numero) };
     const dn = /^\d{4}-\d{2}-\d{2}$/.test(d.date_naissance || '') ? d.date_naissance : '';
     if (!m.prenom || !m.nom) return fail(res, 400, 'Prénom et nom sont obligatoires.');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m.email)) return fail(res, 400, 'Adresse e-mail invalide.');
@@ -318,22 +329,38 @@ const routes = {
     if (m.piece.length < 4 || m.piece.length > 30) return fail(res, 400, 'Numéro de pièce d’identité invalide.');
     if (typeof d.mot_de_passe !== 'string' || d.mot_de_passe.length < 8) return fail(res, 400, 'Mot de passe : 8 caractères minimum.');
     if (!d.charte || !d.rgpd) return fail(res, 400, 'Vous devez accepter la charte et le traitement de vos données.');
+    if (d.serment !== true || d.serment_version !== SERMENT_VERSION || d.suivi_president !== true)
+      return fail(res, 400, 'Acceptez le serment et l’abonnement au profil présidentiel.');
+    if (!Array.isArray(d.motifs) || !d.motifs.length || d.motifs.length > 6 ||
+        d.motifs.some(code => typeof code !== 'string') || new Set(d.motifs).size !== d.motifs.length)
+      return fail(res, 400, 'Choisissez au moins un motif d’adhésion.');
+    const motifs = await q('SELECT code FROM motifs_adhesion WHERE code=ANY($1::text[])', [d.motifs]);
+    if (motifs.length !== d.motifs.length) return fail(res, 400, 'Motif d’adhésion invalide.');
     const file = decodeFile(d.piece_image, 5 * 1048576, true); if (file.error) return fail(res, 400, 'Capture de la pièce d’identité : ' + file.error);
     const pieceHash = hmac('piece:' + m.piece);
     const dup = await q1(`SELECT (lower(email)=$1) AS e, (telephone=$2) AS t, (piece_hash=$3) AS p FROM membres WHERE lower(email)=$1 OR telephone=$2 OR piece_hash=$3 LIMIT 1`, [m.email, m.telephone, pieceHash]);
     if (dup) return fail(res, 409, dup.p ? duplicateMsg.membres_piece_uniq : dup.e ? duplicateMsg.membres_email_uniq : duplicateMsg.membres_telephone_uniq, { champ: dup.p ? 'piece' : dup.e ? 'email' : 'telephone' });
     const fname = crypto.randomBytes(20).toString('hex') + '.' + file.ext, fpath = path.join(DATA_DIR, 'pieces', fname);
-    fs.writeFileSync(fpath, file.buf, { mode: 0o600 });
+    const motDePasse = await hashPw(d.mot_de_passe);
     try {
-      const r = await q1(`INSERT INTO membres(prenom,nom,postnom,date_naissance,email,telephone,pays,province,region,ville,piece_type,piece_hash,piece_chiffre,piece_masque,piece_fichier,type,message,mot_de_passe,accepte_messages)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id, numero::text AS numero`,
-        [m.prenom, m.nom, m.postnom, dn, m.email, m.telephone, m.pays, m.province, m.region, m.ville, m.piece_type, pieceHash, encrypt(m.piece), '••••' + m.piece.slice(-4), fname, m.type, m.message, await hashPw(d.mot_de_passe), !!d.accepte_messages]);
-      const code = clean(d.d, 20);
-      if (code) { // lien d'invitation d'un député : parrainage + abonnement automatique
-        const p = await q1(`SELECT m.id FROM membres m JOIN deputes dd ON dd.membre_id=m.id WHERE m.code_parrainage=$1 AND m.grade<>'membre'`, [code]);
-        if (p) { await q('UPDATE membres SET parrain_id=$1 WHERE id=$2 RETURNING id', [p.id, r.id]); await q(`INSERT INTO abonnements(membre_id,depute_id,source) VALUES($1,$2,'lien') ON CONFLICT DO NOTHING RETURNING membre_id`, [r.id, p.id]); }
-      }
-      await startSession(req, res, r.id, 201, { numero: +r.numero, statut: 'en_attente' });
+      await transactionWrite(async () => {
+        const president = PATRICK_NUMERO && await q1(`SELECT m.id FROM membres m JOIN deputes p ON p.membre_id=m.id
+          WHERE m.numero=$1 AND m.grade='candidat' AND m.statut='valide' FOR SHARE OF m`, [PATRICK_NUMERO]);
+        if (!president) return fail(res, 503, 'Le profil présidentiel doit être configuré avant l’ouverture des adhésions.');
+        fs.writeFileSync(fpath, file.buf, { mode: 0o600 });
+        const r = await q1(`INSERT INTO membres(prenom,nom,postnom,date_naissance,email,telephone,pays,province,region,ville,piece_type,piece_hash,piece_chiffre,piece_masque,piece_fichier,type,message,mot_de_passe,accepte_messages)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id, numero::text AS numero`,
+          [m.prenom, m.nom, m.postnom, dn, m.email, m.telephone, m.pays, m.province, m.region, m.ville, m.piece_type, pieceHash, encrypt(m.piece), '••••' + m.piece.slice(-4), fname, m.type, m.message, motDePasse, !!d.accepte_messages]);
+        await q('INSERT INTO engagements_adhesion(membre_id,profil_president_id,version,texte) VALUES($1,$2,$3,$4)', [r.id,president.id,SERMENT_VERSION,SERMENT_ADHESION]);
+        await q('INSERT INTO reponses_adhesion(membre_id,motif_code) SELECT $1,unnest($2::text[])', [r.id,d.motifs]);
+        await q("INSERT INTO abonnements(membre_id,depute_id,source) VALUES($1,$2,'adhesion_president')", [r.id,president.id]);
+        const code = clean(d.d, 20);
+        if (code) { // lien d'invitation d'un député : parrainage + abonnement automatique
+          const p = await q1(`SELECT m.id FROM membres m JOIN deputes dd ON dd.membre_id=m.id WHERE m.code_parrainage=$1 AND m.grade<>'membre' AND m.statut='valide'`, [code]);
+          if (p) { await q('UPDATE membres SET parrain_id=$1 WHERE id=$2 RETURNING id', [p.id, r.id]); await q(`INSERT INTO abonnements(membre_id,depute_id,source) VALUES($1,$2,'lien') ON CONFLICT DO NOTHING RETURNING membre_id`, [r.id, p.id]); }
+        }
+        await startSession(req, res, r.id, 201, { numero: r.numero, statut: 'en_attente' });
+      }, req, res, d, url, ip);
     } catch (e) {
       fs.rmSync(fpath, { force: true });
       if (e.code === '23505') { const k = Object.keys(duplicateMsg).find(x => String(e.constraint || e.detail || e.message).includes(x)); return fail(res, 409, duplicateMsg[k] || 'Une adhésion existe déjà avec ces informations.'); }
@@ -353,7 +380,7 @@ const routes = {
   'GET /api/moi': async (req, res) => {
     const m = await user(req); if (!m) return fail(res, 401, 'Non connecté');
     const suivis = (await q(`SELECT ${PUBLIC_DEPUTE} FROM abonnements a JOIN membres m ON m.id=a.depute_id JOIN deputes d ON d.membre_id=m.id WHERE a.membre_id=$1 AND m.statut='valide'`, [m.id])).map(deputeRow);
-    const candidature = await q1('SELECT province, secteur, type_mandat, statut, cree_le FROM candidatures WHERE membre_id=$1 ORDER BY id DESC LIMIT 1', [m.id]);
+    const candidature = await q1('SELECT province, secteur, type_mandat, fonction, statut, verifie, cree_le FROM candidatures WHERE membre_id=$1 ORDER BY id DESC LIMIT 1', [m.id]);
     const dp = m.province ? (await q(`SELECT ${PUBLIC_DEPUTE} FROM membres m JOIN deputes d ON d.membre_id=m.id WHERE m.statut='valide' AND m.grade<>'membre' AND d.province=$1`, [m.province])).map(deputeRow) : [];
     send(res, 200, { membre: moiOut(m), suivis, candidature, stats: await stats(), ma_province: m.province ? await stats(m.province) : null, deputes_province: dp,
       abonnes: m.grade !== 'membre' ? (await q1(`SELECT count(*)::int n FROM abonnements a JOIN membres s ON s.id=a.membre_id WHERE a.depute_id=$1 AND s.statut='valide'`, [m.id])).n : null });
@@ -380,11 +407,20 @@ const routes = {
   'POST /api/candidature': async (req, res, d) => {
     const m = await user(req); if (!m) return fail(res, 401, 'Non connecté');
     if (m.statut !== 'valide') return fail(res, 403, 'Votre adhésion doit d’abord être validée pour déposer une candidature.');
-    const c = { type_mandat: ['national', 'provincial'].includes(d.type_mandat) ? d.type_mandat : '', province: PROVINCES.includes(d.province) ? d.province : '', secteur: clean(d.secteur, 120), profession: clean(d.profession, 120), motivation: clean(d.motivation, 3000) };
-    if (!c.type_mandat) return fail(res, 400, 'Choisissez le type de mandat : national ou provincial.');
-    if (!c.province || !c.secteur || c.motivation.length < 30) return fail(res, 400, 'Province, secteur et motivation (30 caractères minimum) requis.');
-    try { await q('INSERT INTO candidatures(membre_id,type_mandat,province,secteur,profession,motivation) VALUES($1,$2,$3,$4,$5,$6) RETURNING id', [m.id, c.type_mandat, c.province, c.secteur, c.profession, c.motivation]); }
-    catch (e) { if (e.code === '23505') return fail(res, 409, 'Vous avez déjà une candidature en cours.'); throw e; }
+    const fonction = d.fonction ?? 'depute';
+    if (!['depute','gouverneur'].includes(fonction)) return fail(res, 400, 'Fonction invalide.');
+    const current = await q1('SELECT grade,statut FROM membres WHERE id=$1 FOR UPDATE', [m.id]);
+    if (!current || current.statut !== 'valide' || current.grade !== (fonction === 'depute' ? 'membre' : 'depute'))
+      return fail(res, 403, fonction === 'depute' ? 'Réservé aux membres validés.' : 'Réservé aux députés validés.');
+    if (d.serment !== true) return fail(res, 400, 'L’engagement de candidature est obligatoire.');
+    const c = { type_mandat: fonction === 'gouverneur' ? 'provincial' : ['national', 'provincial'].includes(d.type_mandat) ? d.type_mandat : '',
+      province: PROVINCES.includes(d.province) ? d.province : '', secteur: clean(d.secteur, 120), profession: clean(d.profession, 120), motivation: clean(d.motivation, 3000) };
+    if (!c.type_mandat || !c.province || !c.secteur || c.motivation.length < 30)
+      return fail(res, 400, 'Mandat, province, secteur et motivation (30 caractères minimum) requis.');
+    const candidature = await q1(`INSERT INTO candidatures(membre_id,type_mandat,province,secteur,profession,motivation,fonction,engagement_texte,engagement_le)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()) ON CONFLICT DO NOTHING RETURNING id`,
+      [m.id,c.type_mandat,c.province,c.secteur,c.profession,c.motivation,fonction,SERMENT_MANDAT]);
+    if (!candidature) return fail(res, 409, 'Vous avez déjà une candidature en cours.');
     send(res, 201, { ok: true });
   },
 
@@ -530,6 +566,12 @@ const routes = {
   },
 
   /* ---------- Administration ---------- */
+  'POST /api/admin/recherche-piece': async (req, res, d) => {
+    const piece = normPiece(d.piece);
+    if (piece.length < 4 || piece.length > 30) return fail(res, 400, 'Numéro de pièce invalide.');
+    const membre = await q1('SELECT numero::text FROM membres WHERE piece_hash=$1', [hmac('piece:' + piece)]);
+    membre ? send(res, 200, membre) : fail(res, 404, 'Aucun membre pour ce numéro de pièce.');
+  },
   'GET /api/admin/membres': async (req, res, data, url) => {
     const search = clean(url.searchParams.get('q'), 160);
     const page = Math.max(1, Math.min(1000000, Math.trunc(Number(url.searchParams.get('page')) || 1)));
@@ -544,6 +586,18 @@ const routes = {
     ]);
     send(res, 200, { rows, total, page, pageSize: 50 });
   },
+  'GET /api/admin/adhesion': async (req, res, d, url) => {
+    const numero = url.searchParams.get('numero') || '';
+    if (!/^\d{1,18}$/.test(numero)) return fail(res, 400, 'Numéro de membre invalide.');
+    const membre = await q1(`SELECT m.numero::text, m.prenom, m.nom, m.statut, e.version,e.texte,e.accepte_le,
+      concat_ws(' ',p.prenom,p.nom) AS president,
+      ARRAY(SELECT mo.libelle FROM reponses_adhesion r JOIN motifs_adhesion mo ON mo.code=r.motif_code
+        WHERE r.membre_id=m.id ORDER BY mo.ordre) AS motifs
+      FROM membres m LEFT JOIN engagements_adhesion e ON e.membre_id=m.id
+      LEFT JOIN membres p ON p.id=e.profil_president_id WHERE m.numero=$1`, [numero]);
+    if (!membre) return fail(res, 404, 'Membre introuvable.');
+    send(res, 200, membre);
+  },
   'GET /api/admin/membre-detail': async (req, res, d, url) => {
     const m = await q1('SELECT * FROM membres WHERE numero=$1', [+url.searchParams.get('numero') || 0]); if (!m) return fail(res, 404, 'Introuvable');
     const { mot_de_passe, piece_hash, piece_chiffre, ...rest } = m; send(res, 200, { ...rest, piece_numero: decrypt(piece_chiffre), age: ageOf(m.date_naissance) });
@@ -556,7 +610,7 @@ const routes = {
     res.writeHead(200, { 'Content-Type': { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', pdf: 'application/pdf' }[ext], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     fs.createReadStream(f).pipe(res);
   },
-  'GET /api/admin/candidatures': async (req, res) => send(res, 200, await q(`SELECT c.id::int, m.numero::text AS numero, c.type_mandat, c.province, c.secteur, c.profession, c.motivation, c.statut, c.cree_le, m.prenom, m.nom, m.email, m.telephone FROM candidatures c JOIN membres m ON m.id=c.membre_id WHERE m.statut<>'supprime' ORDER BY c.id DESC LIMIT 2000`)),
+  'GET /api/admin/candidatures': async (req, res) => send(res, 200, await q(`SELECT c.id::text, m.numero::text AS numero, c.type_mandat, c.fonction, c.engagement_le, c.verifie, c.province, c.secteur, c.profession, c.motivation, c.statut, c.cree_le, m.prenom, m.nom, m.email, m.telephone FROM candidatures c JOIN membres m ON m.id=c.membre_id WHERE m.statut<>'supprime' ORDER BY c.id DESC LIMIT 2000`)),
   'POST /api/admin/membre': async (req, res, d) => {
     if (!['valide', 'refuse', 'en_attente'].includes(d.statut)) return fail(res, 400, 'Statut invalide');
     const m = await q1(`UPDATE membres SET statut=$1, valide_le=CASE WHEN $1='valide' THEN COALESCE(valide_le,now()) ELSE NULL END
@@ -583,18 +637,26 @@ const routes = {
   },
   'POST /api/admin/grade': async (req, res, d) => {
     if (!GRADES.includes(d.grade)) return fail(res, 400, 'Grade invalide');
+    if (['depute','gouverneur'].includes(d.grade)) return fail(res, 403, 'Validez une candidature vérifiée pour attribuer ce grade.');
     const m = await q1(`SELECT id, province FROM membres WHERE numero=$1 AND statut<>'supprime' FOR UPDATE`, [+d.numero]); if (!m) return fail(res, 404, 'Introuvable');
+    await q('UPDATE candidatures SET revoque_le=now() WHERE membre_id=$1 AND verifie AND revoque_le IS NULL', [m.id]);
     if (d.grade === 'membre') await q(`UPDATE membres SET grade='membre' WHERE id=$1 RETURNING id`, [m.id]);
     else await q('SELECT fn_promouvoir($1,$2,$3,$4,$5,$6)', [m.id, d.grade, d.type_mandat === 'national' ? 'national' : 'provincial', PROVINCES.includes(d.province) ? d.province : (m.province || ''), clean(d.secteur, 120), '']);
     send(res, 200, { ok: true });
   },
   'POST /api/admin/candidature': async (req, res, d) => {
-    if (!['retenue', 'refusee', 'en_attente'].includes(d.statut)) return fail(res, 400, 'Statut invalide');
-    const member = await q1(`SELECT m.id FROM membres m JOIN candidatures c ON c.membre_id=m.id
-      WHERE c.id=$1 AND m.statut<>'supprime' FOR UPDATE OF m`, [+d.id]);
-    if (!member) return fail(res, 404, 'Candidature introuvable.');
-    const c = await q1('UPDATE candidatures SET statut=$1 WHERE id=$2 RETURNING *', [d.statut, +d.id]); if (!c) return fail(res, 404, 'Introuvable');
-    if (d.statut === 'retenue') await q('SELECT fn_promouvoir($1,$2,$3,$4,$5,$6)', [c.membre_id, 'depute', c.type_mandat, c.province, c.secteur, c.profession]); // la province du député est enregistrée automatiquement
+    if (!['retenue','refusee'].includes(d.statut) || !/^\d{1,18}$/.test(String(d.id))) return fail(res, 400, 'Décision invalide.');
+    const c = await q1(`SELECT c.*, m.statut AS adhesion, m.grade FROM candidatures c JOIN membres m ON m.id=c.membre_id
+      WHERE c.id=$1 AND m.statut<>'supprime' FOR UPDATE OF m,c`, [d.id]);
+    if (!c) return fail(res, 404, 'Candidature introuvable.');
+    if (c.statut !== 'en_attente') return fail(res, 409, 'Cette candidature a déjà été traitée.');
+    const retenue = d.statut === 'retenue';
+    if (retenue && (d.verifie !== true || !c.engagement_le || c.adhesion !== 'valide' ||
+        c.grade !== (c.fonction === 'gouverneur' ? 'depute' : 'membre')))
+      return fail(res, 409, 'Adhésion, grade, engagement et vérification du dossier requis. Demandez une nouvelle candidature si l’engagement manque.');
+    if (retenue) await q('SELECT fn_promouvoir($1,$2,$3,$4,$5,$6)', [c.membre_id,c.fonction,c.type_mandat,c.province,c.secteur,c.profession]);
+    await q('UPDATE candidatures SET statut=$1,verifie=$2,examine_par=$3,examine_le=now() WHERE id=$4',
+      [d.statut,retenue,req.admin.id,c.id]);
     send(res, 200, { ok: true });
   },
   'POST /api/admin/portefeuille/ajuster': async (req, res, d) => {
@@ -647,7 +709,7 @@ http.createServer(async (req, res) => {
       raw = await readBody(req, url.pathname === '/api/adhesion' ? 9 * 1048576 : url.pathname === '/api/depute/photo' ? 3 * 1048576 : 400000);
       try { data = JSON.parse(raw || '{}'); if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(); } catch { return fail(res, 400, 'JSON invalide'); }
     }
-    if (adminRequest && req.method === 'POST') await adminWrite(h, req, res, data, url, ip, raw);
+    if ((adminRequest && req.method === 'POST') || key === 'POST /api/candidature') await transactionWrite(h, req, res, data, url, ip, raw);
     else await h(req, res, data, url, ip, raw);
   } catch (e) { console.error(e); if (!res.headersSent) fail(res, 500, e.message === 'Requête trop volumineuse.' ? e.message : 'Erreur serveur'); }
 }).listen(PORT, '127.0.0.1', async () => {

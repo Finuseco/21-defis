@@ -25,13 +25,13 @@
  <div class="field"><label for="pn">Numéro de la pièce</label><input id="pn" name="piece_numero" required autocomplete="off"></div></div>
  <div class="field"><label for="pf">Photo ou scan de la pièce <small>(JPG, PNG, WEBP ou PDF — 5 Mo max)</small></label><input id="pf" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required><img id="pprev" alt="" style="display:none;max-height:120px;margin-top:8px;border-radius:8px;border:1px solid #dde2f2"></div>
  <p class="small">Votre pièce est conservée de façon chiffrée et n'est visible que par l'administration du parti, uniquement pour vérifier votre identité.</p></fieldset>
- <div class="field"><label data-i18n="a.type">Type d'adhésion</label><div class="plans">
-  <label class="plan"><input type="radio" name="type" value="membre" checked><strong data-i18n="a.p1">Membre</strong><span data-i18n="a.p1d">Participer et voter</span></label>
-  <label class="plan"><input type="radio" name="type" value="sympathisant"><strong data-i18n="a.p2">Sympathisant</strong><span data-i18n="a.p2d">Suivre les actions</span></label>
-  <label class="plan"><input type="radio" name="type" value="benevole"><strong data-i18n="a.p3">Bénévole</strong><span data-i18n="a.p3d">Donner du temps</span></label></div></div>
- <div class="field"><label for="mdp">Mot de passe (8 caractères minimum) — pour accéder à votre espace membre</label><input id="mdp" name="mot_de_passe" type="password" minlength="8" required autocomplete="new-password"></div>
+ <fieldset class="idbox"><legend>Vos motivations</legend><p>Choisissez au moins une réponse.</p><div id="motifs-adhesion"></div></fieldset>
+ <fieldset class="idbox"><legend>Engagement d’adhésion</legend>
+  <p id="serment-texte" class="note">Chargement du serment…</p>
+  <label class="check"><input type="checkbox" name="serment" required><span>Je prête ce serment.</span></label>
+  <label class="check"><input type="checkbox" name="suivi_president" required><span id="suivi-president">Je suis automatiquement le profil présidentiel à l’inscription.</span></label>
+ </fieldset>
  <div class="field"><label for="msg" data-i18n="a.msg">Pourquoi rejoignez-vous le mouvement ? (facultatif)</label><textarea id="msg" name="message" rows="4"></textarea></div>
- <label class="check"><input type="checkbox" name="accepte_messages" checked><span>J'accepte de recevoir par SMS et e-mail les messages du parti et des députés que je suis (désabonnement possible à tout moment).</span></label>
  <label class="check"><input type="checkbox" name="charte" required><span data-i18n="a.ch">J'adhère aux valeurs et aux statuts du parti Les 21 Défis.</span></label>
  <label class="check"><input type="checkbox" name="rgpd" required><span data-i18n="a.rg">J'accepte que mes données soient utilisées pour gérer mon adhésion. Je peux demander leur suppression à tout moment.</span></label>
  <button class="btn btn-red" type="submit"><i class="fa-solid fa-paper-plane"></i> <span data-i18n="a.send">Envoyer ma demande</span></button>
@@ -46,5 +46,5 @@
 <script src="js/i18n.js"></script>
 <script src="js/layout.js"></script>
 <script src="js/api.js"></script>
-<script src="js/provinces.js"></script><script src="js/adhesion.js"></script>
+<script src="js/provinces.js"></script><script src="js/adhesion.js?v=13"></script>
 </body></html>

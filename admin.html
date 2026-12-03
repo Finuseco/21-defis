@@ -30,7 +30,8 @@
     <div class="panel"><h3>Répartition par province</h3><div class="tablewrap admin-scroll"><table class="t" id="admin-provinces"></table></div></div>
     <div class="panel"><h3>Évolution sur six mois</h3><div class="tablewrap"><table class="t" id="admin-evolution"></table></div></div>
   </div>
-  <div class="panel"><h3>Abonnements par profil</h3><div class="tablewrap admin-scroll"><table class="t" id="admin-profiles"></table></div></div>
+  <div class="panel"><h3>Motivations à l’adhésion</h3><div class="tablewrap"><table class="t" id="admin-motifs"></table></div></div>
+  <div class="panel"><h3>Abonnements par profil</h3><div class="field"><label for="filter-profiles">Rechercher un profil</label><input id="filter-profiles" data-table-filter="admin-profiles" type="search"></div><div class="tablewrap admin-scroll"><table class="t" id="admin-profiles"></table></div></div>
   <div class="admin-grid">
     <div class="panel"><h3>Activités de la plateforme</h3><div class="tablewrap"><table class="t" id="admin-activity"></table></div></div>
     <div class="panel"><h3>Journal de l’administration</h3><div class="tablewrap admin-scroll"><table class="t" id="admin-journal"></table></div></div>
@@ -39,12 +40,17 @@
 <section class="admin-section" id="admin-members" hidden>
 <div class="admin-toolbar"><h2>Membres <span id="cnt"></span></h2><button type="button" class="btn btn-outline sm" id="csv">Exporter les résultats (CSV, max. 5 000)</button></div>
 <div class="field"><label for="member-filter">Rechercher par nom, numéro, e-mail, province ou état</label><input id="member-filter" type="search"></div>
+<form class="admin-toolbar" id="recherche-piece">
+  <div class="field"><label for="numero-piece">Numéro exact de pièce d’identité</label><input id="numero-piece" type="search" minlength="4" maxlength="40" required></div>
+  <button type="submit" class="btn btn-outline sm">Rechercher la pièce</button>
+</form>
+<div class="panel" id="adhesion-dossier" hidden><h3>Dossier d’adhésion</h3><div id="adhesion-details"></div><button type="button" class="btn btn-outline sm" id="close-adhesion">Fermer</button></div>
 <div class="panel" id="pv" style="display:none"><h3>Pièce d’identité <button class="btn btn-outline sm" id="close-piece">Fermer</button></h3><div id="pv-i"></div></div>
 <div class="tablewrap"><table class="t" id="tm"></table></div>
 <div class="admin-toolbar" aria-label="Pagination des membres"><button type="button" class="btn btn-outline sm" id="member-prev">Précédent</button><span id="member-page" aria-live="polite"></span><button type="button" class="btn btn-outline sm" id="member-next">Suivant</button></div></section>
-<section class="admin-section" id="admin-applications" hidden><h2>Candidatures de députés</h2><div class="tablewrap"><table class="t" id="tc"></table></div></section>
-<section class="admin-section" id="admin-suggestions" hidden><h2>Suggestions reçues</h2><div class="tablewrap"><table class="t" id="admin-suggestion-list"></table></div></section>
-<section class="admin-section" id="admin-articles" hidden><h2>Articles</h2>
+<section class="admin-section" id="admin-applications" hidden><h2>Candidatures de député et de gouverneur</h2><div class="field"><label for="filter-applications">Rechercher une candidature</label><input id="filter-applications" data-table-filter="tc" type="search"></div><div class="tablewrap"><table class="t" id="tc"></table></div></section>
+<section class="admin-section" id="admin-suggestions" hidden><h2>Suggestions reçues</h2><div class="field"><label for="filter-suggestions">Rechercher une suggestion</label><input id="filter-suggestions" data-table-filter="admin-suggestion-list" type="search"></div><div class="tablewrap"><table class="t" id="admin-suggestion-list"></table></div></section>
+<section class="admin-section" id="admin-articles" hidden><h2>Articles</h2><div class="field"><label for="filter-articles">Rechercher un article</label><input id="filter-articles" data-table-filter="ta" type="search"></div>
 <form class="form" id="af"><input type="hidden" id="aid"><div class="row"><div class="field"><label>Titre</label><input id="at" required></div><div class="field"><label>Catégorie</label><select id="ac"><option value="actualite">Actualité</option><option value="politique">Politique</option><option value="visite">Visite</option><option value="evenement">Événement</option></select></div></div>
 <div class="field"><label>Image (https://… ou public/images/…)</label><input id="ai"></div><div class="field"><label>Résumé</label><input id="ar"></div><div class="field"><label>Contenu (paragraphes séparés par une ligne vide)</label><textarea id="ax" rows="8" required></textarea></div>
 <label class="check"><input type="checkbox" id="ap"><span>Publier (visible par tous)</span></label><button class="btn btn-red" type="submit">Enregistrer l'article</button> <button type="button" class="btn btn-outline" id="anew">Nouveau</button></form>
@@ -53,6 +59,6 @@
 <footer id="site-footer"></footer>
 <script src="js/i18n.js"></script>
 <script src="js/layout.js"></script>
-<script src="js/api.js"></script>
-<script src="js/provinces.js"></script><script src="js/admin.js?v=12"></script>
+<script src="js/api.js?v=13"></script>
+<script src="js/provinces.js"></script><script src="js/admin.js?v=13"></script>
 </body></html>

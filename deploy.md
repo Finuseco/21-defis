@@ -69,3 +69,11 @@ Renseignez l’adresse réelle avant d’exécuter la requête et ouvrez `/admin
 La suspension et le blocage coupent l’accès immédiatement et mettent les campagnes en attente. Rétablir le compte réapplique son état d’adhésion précédent. La suppression retire définitivement l’accès et le profil public depuis l’interface, ferme les campagnes et conserve les données nécessaires à l’historique financier et aux contrôles de doublon. Des messages déjà transmis au fournisseur peuvent encore être distribués.
 
 Pour afficher les abonnés de Patrick et accepter les suggestions sur sa page, attribuez le grade `candidat` à son compte validé et définissez `PATRICK_NUMERO` dans `.env` avec son numéro de membre. Les autres profils publics acceptent les suggestions des membres validés.
+
+## 7. Activer les nouvelles adhésions
+
+Appliquez `db/schema.sql`, puis configurez `PATRICK_NUMERO` avec le numéro du compte présidentiel du mouvement. Ce compte doit être validé, avoir le grade `candidat` et posséder un profil public. Sur une base vierge, le compte présidentiel doit être provisionné ou importé avant d’ouvrir le formulaire public. Sans ce profil, l’API refuse l’adhésion afin de garantir l’abonnement demandé à l’inscription.
+
+Le nouveau membre reçoit son numéro dès son inscription. Le serment, sa version et sa date d’acceptation ainsi que les réponses au questionnaire sont visibles dans **Membres → Voir l’adhésion**. La recherche du numéro exact de la pièce utilise l’empreinte existante. Le tableau de bord affiche les totaux par motif.
+
+Un membre validé peut déposer une candidature de député. Un député validé peut déposer une candidature de gouverneur. Dans **Candidatures**, ouvrez le dossier du membre et contrôlez son identité avant de choisir **Valider et certifier**. La validation met à jour le grade et le badge du profil ensemble. Les anciennes adhésions restent consultables sans réponses inventées. Pour une candidature ancienne sans serment, refusez-la et demandez à la personne de déposer une nouvelle demande avec son engagement.

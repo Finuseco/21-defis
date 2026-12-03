@@ -15,7 +15,7 @@ module.exports = function administration({ q, q1, send, fail, clean, sha, checkP
   }
 
   async function dashboard(req, res) {
-    const [total, repartition, profils, evolution, journal, activites] = await Promise.all([
+    const [total, repartition, profils, evolution, journal, activites, motifs] = await Promise.all([
       q1(`SELECT count(*) FILTER (WHERE statut='valide')::int AS membres,
         count(*) FILTER (WHERE statut='valide' AND grade='depute')::int AS deputes,
         count(*) FILTER (WHERE statut='en_attente')::int AS en_attente,
@@ -57,9 +57,11 @@ module.exports = function administration({ q, q1, send, fail, clean, sha, checkP
         UNION ALL SELECT 'Campagnes',statut,count(*)::int FROM campagnes GROUP BY statut
         UNION ALL SELECT 'Paiements',statut,count(*)::int FROM paiements GROUP BY statut
         UNION ALL SELECT 'Suggestions', CASE WHEN traitee THEN 'traitée' ELSE 'en attente' END,count(*)::int
-          FROM suggestions_profils GROUP BY traitee ORDER BY 1,2`)
+          FROM suggestions_profils GROUP BY traitee ORDER BY 1,2`),
+      q(`SELECT m.libelle, count(r.membre_id)::int AS total FROM motifs_adhesion m
+        LEFT JOIN reponses_adhesion r ON r.motif_code=m.code GROUP BY m.code ORDER BY m.ordre`)
     ]);
-    send(res, 200, { total: { ...total, provinces: provinces.length }, provinces: repartition, profils, evolution, journal, activites });
+    send(res, 200, { total: { ...total, provinces: provinces.length }, provinces: repartition, profils, evolution, journal, activites, motifs });
   }
 
   return {

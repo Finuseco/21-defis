@@ -352,3 +352,54 @@ CREATE TABLE IF NOT EXISTS suggestions_profils (
 );
 CREATE INDEX IF NOT EXISTS suggestions_profils_etat_idx ON suggestions_profils(traitee, id DESC);
 COMMIT;
+
+-- Adhésion, engagement et certification après examen du dossier.
+BEGIN;
+ALTER TABLE membres DROP CONSTRAINT IF EXISTS membres_grade_check;
+ALTER TABLE membres ADD CONSTRAINT membres_grade_check
+  CHECK (grade IN ('membre','depute','gouverneur','coordinateur','candidat'));
+
+CREATE TABLE IF NOT EXISTS motifs_adhesion (
+  code TEXT PRIMARY KEY,
+  libelle TEXT NOT NULL,
+  ordre SMALLINT NOT NULL UNIQUE
+);
+INSERT INTO motifs_adhesion (code,libelle,ordre) VALUES
+  ('servir','Servir mon pays',1), ('contribuer','Contribuer aux actions du mouvement',2),
+  ('depute','Préparer une candidature de député',3), ('membre','Participer en tant que membre',4),
+  ('sensibiliser','Sensibiliser ma communauté',5), ('reseau','Créer un réseau',6)
+ON CONFLICT (code) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS engagements_adhesion (
+  membre_id BIGINT PRIMARY KEY REFERENCES membres(id) ON DELETE CASCADE,
+  profil_president_id BIGINT NOT NULL REFERENCES membres(id),
+  version TEXT NOT NULL,
+  texte TEXT NOT NULL,
+  accepte_le TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (membre_id <> profil_president_id)
+);
+CREATE INDEX IF NOT EXISTS engagements_adhesion_president_idx ON engagements_adhesion(profil_president_id);
+
+CREATE TABLE IF NOT EXISTS reponses_adhesion (
+  membre_id BIGINT NOT NULL REFERENCES engagements_adhesion(membre_id) ON DELETE CASCADE,
+  motif_code TEXT NOT NULL REFERENCES motifs_adhesion(code),
+  PRIMARY KEY (membre_id, motif_code)
+);
+CREATE INDEX IF NOT EXISTS reponses_adhesion_motif_idx ON reponses_adhesion(motif_code);
+
+ALTER TABLE candidatures ADD COLUMN IF NOT EXISTS fonction TEXT NOT NULL DEFAULT 'depute'
+  CHECK (fonction IN ('depute','gouverneur'));
+ALTER TABLE candidatures ADD COLUMN IF NOT EXISTS engagement_texte TEXT;
+ALTER TABLE candidatures ADD COLUMN IF NOT EXISTS engagement_le TIMESTAMPTZ;
+ALTER TABLE candidatures ADD COLUMN IF NOT EXISTS examine_par BIGINT REFERENCES comptes_admin(id) ON DELETE SET NULL;
+ALTER TABLE candidatures ADD COLUMN IF NOT EXISTS examine_le TIMESTAMPTZ;
+ALTER TABLE candidatures ADD COLUMN IF NOT EXISTS verifie BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE candidatures ADD COLUMN IF NOT EXISTS revoque_le TIMESTAMPTZ;
+ALTER TABLE candidatures DROP CONSTRAINT IF EXISTS candidatures_verification_check;
+ALTER TABLE candidatures ADD CONSTRAINT candidatures_verification_check CHECK (NOT verifie OR
+  (statut='retenue' AND examine_le IS NOT NULL AND engagement_le IS NOT NULL AND engagement_texte IS NOT NULL));
+DROP INDEX IF EXISTS candidature_en_cours;
+CREATE UNIQUE INDEX IF NOT EXISTS candidature_attente_unique ON candidatures(membre_id) WHERE statut='en_attente';
+CREATE INDEX IF NOT EXISTS candidatures_certification_idx ON candidatures(membre_id,fonction) WHERE statut='retenue' AND verifie;
+CREATE INDEX IF NOT EXISTS candidatures_examine_par_idx ON candidatures(examine_par);
+COMMIT;

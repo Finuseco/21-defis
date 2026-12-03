@@ -10,6 +10,16 @@ async function init(){
  if(d.ma_province)$('s-prov').innerHTML=`<b>${esc(m.province)}</b> : ${d.ma_province.membres} membre(s), ${d.ma_province.deputes} député(s).`;
  const c=d.candidature;$('cand-t').innerHTML=m.grade!=='membre'?`Vous êtes <b>${GRADE[m.grade]}</b>.`:c?`Candidature (${esc(c.province)}) : <b>${{en_attente:'en cours d’examen',retenue:'retenue',refusee:'non retenue'}[c.statut]}</b>.`:`<a href="devenir-depute.html" style="color:var(--blue);font-weight:700">Déposer ma candidature</a> pour représenter le parti.`;
  if(m.grade!=='membre'){$('prof').style.display='block';$('nb-abo').textContent=d.abonnes;}
+ if (m.grade === 'depute' && m.statut === 'valide') {
+  const link = document.createElement('a');
+  link.className = 'btn btn-outline sm';
+  link.href = 'devenir-depute.html';
+  link.textContent = 'Demander le grade de gouverneur';
+  $('cand').append(link);
+ }
+ if (c && m.grade !== 'membre') {
+  $('cand-t').textContent += ` · Dernière demande (${GRADE[c.fonction] || 'Député'}) : ${{en_attente:'en cours d’examen',retenue:'retenue',refusee:'refusée'}[c.statut]}`;
+ }
  const suivis=new Set(d.suivis.map(x=>x.numero));
  $('t-prov').innerHTML=m.province?(d.deputes_province.length?`<div class="grid">${d.deputes_province.map(x=>dep(x,suivis.has(x.numero))).join('')}</div>`:'<p>Aucun député dans votre province pour le moment.</p>'):'<p>Aucune province renseignée sur votre profil.</p>';
  $('t-suivis').innerHTML=d.suivis.length?`<div class="grid">${d.suivis.map(x=>dep(x,true)).join('')}</div>`:'<p>Vous ne suivez encore aucun député. Découvrez-les dans <a href="deputes.html" style="color:var(--blue);font-weight:700">la liste des députés</a>.</p>';
