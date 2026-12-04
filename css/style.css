@@ -263,3 +263,11 @@ table.tb{width:100%;border-collapse:collapse;font-size:14px}table.tb th,table.tb
 }
 
 .cdd-definition { margin: 12px 0 20px; font-size: clamp(1rem, 2vw, 1.25rem); font-weight: 700; color: #fff; }
+
+.president-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 32px; align-items: center; }
+.president-portrait { width: 100%; max-width: 380px; height: auto; border-radius: 18px; margin: 0 auto; }
+.card > .president-portrait { margin-bottom: 14px; }
+@media (max-width: 720px) {
+  .president-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .president-portrait { max-width: 300px; }
+}
