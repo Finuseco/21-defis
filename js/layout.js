@@ -1,14 +1,14 @@
 /* En-tête et pied de page partagés. Réglages : */
 (function(){
-  const SITE={NAME:'CDD',EMAIL:'contact@21defis.com',ADHESION_ENDPOINT:'/api/adhesion'};
+  const SITE={NAME:'CDD ASBL',EMAIL:'contact@21defis.com',ADHESION_ENDPOINT:'/api/adhesion'};
   window.DEFIS=SITE;
-  I18N.extend({'nav.home':'Home','nav.vision':'Vision','nav.patrick':'The candidate','nav.defis':'The CDD challenges','nav.news':'News','nav.law':'Constitution','nav.deputes':'MPs','nav.history':'History','nav.contact':'Contact','nav.join':'Join','nav.login':'Sign in','nav.space':'My space',
+  I18N.extend({'nav.home':'Home','nav.vision':'Vision','nav.patrick':'The candidate','nav.defis':'The CDD ASBL challenges','nav.news':'News','nav.law':'Constitution','nav.deputes':'MPs','nav.history':'History','nav.contact':'Contact','nav.join':'Join','nav.login':'Sign in','nav.space':'My space',
     'foot.about':'For a future and prosperous Congo. Youth first.','foot.nav':'Navigation','foot.act':'Get involved','foot.contact':'Contact','foot.member':'Become a member','foot.rights':'All rights reserved.','foot.legal':'Political party'});
   const page=document.body.dataset.page;
-  const L=[['index.html','nav.home','Accueil','home'],['vision.html','nav.vision','Vision','vision'],['patrick.html','nav.patrick','Le candidat','patrick'],['defis.html','nav.defis','Les défis du CDD','defis'],['constitution.html','nav.law','Constitution','law'],['actualites.html','nav.news','Actualités','news'],['deputes.html','nav.deputes','Députés','deputes'],['histoire.html','nav.history','Histoire','history']];
+  const L=[['index.html','nav.home','Accueil','home'],['vision.html','nav.vision','Vision','vision'],['patrick.html','nav.patrick','Le candidat','patrick'],['defis.html','nav.defis','Les défis du CDD ASBL','defis'],['constitution.html','nav.law','Constitution','law'],['actualites.html','nav.news','Actualités','news'],['deputes.html','nav.deputes','Députés','deputes'],['histoire.html','nav.history','Histoire','history']];
   const link=x=>`<li><a href="${x[0]}" class="${page===x[3]?'active':''}" data-i18n="${x[1]}">${x[2]}</a></li>`;
   document.getElementById('site-header').innerHTML=`<div class="container nav">
-    <a class="brand" href="index.html"><img src="public/images/logo.png" alt="Logo CDD"><span>${SITE.NAME}</span></a>
+    <a class="brand" href="index.html"><img src="public/images/logo.png" alt=""><span>${SITE.NAME}</span></a>
     <ul class="nav-links" id="nav-links">${L.map(link).join('')}</ul>
     <div class="nav-cta"><div class="lang" role="group" aria-label="Langue"><button type="button" data-lang="fr">FR</button><button type="button" data-lang="en">EN</button></div>
     <a class="btn btn-outline" id="nav-login" href="connexion.html" data-i18n="nav.login">Connexion</a>

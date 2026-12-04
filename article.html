@@ -1,19 +1,22 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Article — CDD</title><meta name="description" content="Article."><link rel="icon" type="image/png" href="public/images/favicon.png">
+<title>Article — CDD ASBL</title><meta name="description" content="Article."><link rel="icon" type="image/png" href="public/images/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-<link rel="stylesheet" href="css/style.css?v=11"></head>
+<link rel="stylesheet" href="css/style.css?v=15"></head>
 <body data-page="news"><script src="js/loader.js"></script><header id="site-header"></header><main>
 <section class="section"><div class="container"><article class="article" id="a_"><p>Chargement…</p></article></div></section>
 </main>
 <footer id="site-footer"></footer>
 <script src="js/i18n.js"></script>
-<script src="js/layout.js"></script>
-<script src="js/api.js"></script>
+<script src="js/layout.js?v=15"></script>
+<script src="js/api.js?v=15"></script>
 <script>
-api("/api/article?id="+(new URLSearchParams(location.search).get("id")||0)).then(a=>{document.title=a.titre+" — CDD";
- a_.innerHTML=(a.image?`<img src="${esc(a.image)}" alt="">`:"")+`<span class="tag">${CAT[a.categorie]}</span><span class="date">${new Date(a.publie_le).toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"})}</span><h1 style="color:var(--navy);margin:12px 0 18px;font-size:clamp(28px,4vw,40px);line-height:1.15">${esc(a.titre)}</h1><p class="hint">Par ${esc(a.auteur || "La rédaction")}</p>`+a.contenu.split(/\n{2,}/).map(p=>`<p>${esc(p).replace(/\n/g,"<br>")}</p>`).join("")+`<p><a href="actualites.html" style="color:var(--blue);font-weight:700">← Toutes les actualités</a></p>`}).catch(e=>{a_.innerHTML="<p>"+esc(e.message)+"</p>"});
+api("/api/article?id="+(new URLSearchParams(location.search).get("id")||0)).then(a=>{document.title=a.titre+" — CDD ASBL";
+ const im = ARCHIVE_KINSHASA;
+ const archive = a.image === im.image;
+ const photo = archive ? `<figure class="peuple-archive"><img src="${im.image}" alt="${im.alt}" width="1280" height="853"><figcaption><a href="${im.source}">${im.credit}</a></figcaption></figure>` : '';
+ a_.innerHTML=(photo || (a.image?`<img src="${esc(a.image)}" alt="">`:""))+`<span class="tag">${CAT[a.categorie]}</span><span class="date">${new Date(a.publie_le).toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"})}</span><h1 style="color:var(--navy);margin:12px 0 18px;font-size:clamp(28px,4vw,40px);line-height:1.15">${esc(a.titre)}</h1><p class="hint">Par ${esc(a.auteur || "La rédaction")}</p>`+a.contenu.split(/\n{2,}/).map(p=>`<p>${esc(p).replace(/\n/g,"<br>")}</p>`).join("")+`<p><a href="actualites.html" style="color:var(--blue);font-weight:700">← Toutes les actualités</a></p>`}).catch(e=>{a_.innerHTML="<p>"+esc(e.message)+"</p>"});
 </script>
 </body></html>

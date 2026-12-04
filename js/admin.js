@@ -198,6 +198,7 @@ $('member-filter').addEventListener('input', () => {
 $('member-prev').addEventListener('click', () => { memberPage--; load('members'); });
 $('member-next').addEventListener('click', () => { memberPage++; load('members'); });
 $('close-piece').addEventListener('click', hidePiece);
+$('article-photo-peuple').addEventListener('click', () => { $('ai').value = ARCHIVE_KINSHASA.image; });
 $('anew').addEventListener('click', () => { $('af').reset(); $('aid').value = ''; });
 $('af').addEventListener('submit', async event => {
   event.preventDefault();

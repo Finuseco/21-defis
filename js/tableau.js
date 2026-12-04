@@ -12,7 +12,7 @@ function paint(){
  $('d0').textContent=ev[0].jour.split('-').reverse().slice(0,2).join('/');$('d1').textContent='aujourd’hui';
  $('r-ab').textContent=fmt(T.abonnes.n);$('r-par').textContent=fmt(T.reseau.n);
  $('l-adh').value=T.lien_adhesion;$('l-prof').value=T.lien_profil;$('vp').href=T.lien_profil;
- $('wa').href='https://wa.me/?text='+encodeURIComponent('Rejoignez le mouvement CDD et suivez-moi : '+T.lien_adhesion);
+ $('wa').href='https://wa.me/?text='+encodeURIComponent('Rejoignez le mouvement CDD ASBL et suivez-moi : '+T.lien_adhesion);
  $('c-psms').textContent=T.prix.prix_sms_usd+' $ / SMS';$('c-pmail').textContent=T.prix.prix_email_usd+' $ / e-mail';
  $('w-tarif').textContent=`Tarifs : ${usd(T.prix.prix_sms_usd)} le SMS, ${usd(T.prix.prix_email_usd)} l’e-mail.`;$('w-amt').min=T.prix.recharge_min_usd;
  priceHint();

@@ -1,5 +1,5 @@
 -- =====================================================================
---  CDD — Base de données PostgreSQL (version 14+)
+--  CDD ASBL — Base de données PostgreSQL (version 14+)
 --  Installation :  createdb defis && psql defis -f db/schema.sql
 --  Fichier idempotent : peut être relancé sans casser les données.
 -- =====================================================================

@@ -1,4 +1,4 @@
-# Déploiement — CDD
+# Déploiement — CDD ASBL
 
 ## 1. Base de données PostgreSQL
 ```bash
@@ -58,7 +58,7 @@ read -rsp 'Mot de passe du compte (12 caractères minimum) : ' defis_admin_passw
 echo
 if defis_admin_hash=$(printf '%s' "$defis_admin_password" | node api/empreinte-admin.js); then
   ADMIN_PASSWORD_HASH="$defis_admin_hash" psql "$DATABASE_URL" \
-    -v email='administration@exemple.cd' -v nom='Administration CDD' \
+    -v email='administration@exemple.cd' -v nom='Administration CDD ASBL' \
     -v role=administrateur -f db/creer-compte-admin.sql
 fi
 unset defis_admin_password defis_admin_hash
