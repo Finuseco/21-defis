@@ -1,6 +1,6 @@
 /* En-tête et pied de page partagés. Réglages : */
 (function(){
-  const SITE={NAME:'CDD ASBL',EMAIL:'contact@21defis.com',ADHESION_ENDPOINT:'/api/adhesion'};
+  const SITE={NAME:'CDD ASBL',EMAIL:'contact@cdd.cd',ADHESION_ENDPOINT:'/api/adhesion'};
   window.DEFIS=SITE;
   I18N.extend({'nav.home':'Home','nav.vision':'Vision','nav.president':'National president','nav.defis':'The CDD ASBL challenges','nav.news':'News','nav.law':'Constitution','nav.deputes':'MPs','nav.history':'History','nav.contact':'Contact','nav.join':'Join','nav.login':'Sign in','nav.space':'My space',
     'foot.about':'For a future and prosperous Congo. Youth first.','foot.nav':'Navigation','foot.act':'Get involved','foot.contact':'Contact','foot.member':'Become a member','foot.rights':'All rights reserved.','foot.legal':'Political party'});

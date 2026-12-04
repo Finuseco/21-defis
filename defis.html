@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Les 21 défis du CDD ASBL</title><meta name="description" content="Les défis du CDD ASBL, réservés aux membres."><link rel="icon" type="image/png" href="public/images/favicon-cdd-asbl.png">
+<title>Les défis du CDD ASBL</title><meta name="description" content="Les défis du CDD ASBL, réservés aux membres."><link rel="icon" type="image/png" href="public/images/favicon-cdd-asbl.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -15,7 +15,7 @@
 </main>
 <footer id="site-footer"></footer>
 <script src="js/i18n.js"></script>
-<script src="js/layout.js?v=22"></script>
+<script src="js/layout.js?v=23"></script>
 <script src="js/api.js"></script>
 <script>api("/api/moi").then(d=>{t.textContent="Bonjour "+d.membre.prenom;m.textContent=d.membre.statut==="valide"?"Les défis du CDD ASBL vous attendent dans votre espace membre.":"Votre adhésion est en attente de validation : les défis du CDD ASBL s’ouvriront dès qu’elle sera validée.";b.innerHTML="<a class=\"btn btn-red\" href=\"espace.html\">Ouvrir mon espace</a>"}).catch(()=>{})</script>
 </body></html>

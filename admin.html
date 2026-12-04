@@ -25,6 +25,20 @@
 </nav>
 <section class="admin-section" id="admin-overview" hidden>
   <div class="admin-toolbar"><h2>Vue d’ensemble</h2><a class="btn btn-outline sm" href="relais.html?mode=admin">Relais et nominations</a></div>
+  <details class="panel">
+    <summary>Communications provinciales par SMS</summary>
+    <form id="admin-sms" class="form">
+      <div class="field"><label for="sms-compte">Numéro du membre dont le portefeuille sera débité</label><input id="sms-compte" name="numero" inputmode="numeric" pattern="[0-9]{1,19}" required></div>
+      <div class="field"><label for="sms-province">Province</label><select id="sms-province" name="province" required><option value="">Choisir</option></select></div>
+      <div class="field"><label for="sms-secteur">Secteur, territoire ou commune (facultatif)</label><input id="sms-secteur" name="secteur" maxlength="120"></div>
+      <div class="field"><label for="sms-role">Destinataires</label><select id="sms-role" name="role"><option value="tous">Tous les rôles</option><option value="membre">Membres</option><option value="depute">Députés</option><option value="ambassadeur">Ambassadeurs</option></select></div>
+      <div class="field"><label for="sms-nom">Nom de la campagne</label><input id="sms-nom" name="nom" maxlength="150" required></div>
+      <div class="field"><label for="sms-message">Message</label><textarea id="sms-message" name="message" maxlength="320" required></textarea><small>Utilisez {nom} pour insérer le nom du destinataire.</small></div>
+      <button class="btn btn-outline" type="submit" value="devis">Vérifier les destinataires</button>
+      <button class="btn btn-primary" type="submit" value="lancer" disabled>Envoyer la campagne</button>
+      <p id="admin-sms-etat" role="status"></p>
+    </form>
+  </details>
   <div id="admin-totals" class="admin-totals"></div>
   <div class="admin-grid">
     <div class="panel"><h3>Répartition par province</h3><div class="tablewrap admin-scroll"><table class="t" id="admin-provinces"></table></div></div>
@@ -58,7 +72,7 @@
 </main>
 <footer id="site-footer"></footer>
 <script src="js/i18n.js"></script>
-<script src="js/layout.js?v=22"></script>
+<script src="js/layout.js?v=23"></script>
 <script src="js/api.js?v=15"></script>
-<script src="js/provinces.js"></script><script src="js/dashboard-ui.js?v=21"></script><script src="js/admin.js?v=21"></script>
+<script src="js/provinces.js"></script><script src="js/dashboard-ui.js?v=21"></script><script src="js/admin.js?v=22"></script>
 </body></html>

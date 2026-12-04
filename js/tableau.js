@@ -38,8 +38,8 @@ function paint(){
  devis();
 }
 function priceHint(){const w=T.portefeuille;
- $('b-sms-p').textContent=`${usd((+$('b-sms').value||0)*T.prix.prix_sms_usd)} — vous avez ${fmt(w.credits_sms)} crédit(s)`;$('b-mail-p').textContent=`${usd((+$('b-mail').value||0)*T.prix.prix_email_usd)} — vous avez ${fmt(w.credits_email)} crédit(s)`}
-document.addEventListener('input',e=>{if(e.target.id==='b-sms'||e.target.id==='b-mail')priceHint();if(e.target.id==='c-msg')$('c-len').textContent=e.target.value.length+' caractères'+(canal()==='sms'?' (320 max)':'');if(e.target.closest('#srcs,.plans')||e.target.id==='c-lim')devis()});
+ $('b-sms-p').textContent=`Vous avez ${fmt(w.credits_sms)} crédit(s)`;$('b-mail-p').textContent=`${usd((+$('b-mail').value||0)*T.prix.prix_email_usd)} — vous avez ${fmt(w.credits_email)} crédit(s)`}
+document.addEventListener('input',e=>{if(e.target.id==='b-mail')priceHint();if(e.target.id==='c-msg')$('c-len').textContent=e.target.value.length+' caractères'+(canal()==='sms'?' (320 max)':'');if(e.target.closest('#srcs,.plans')||e.target.id==='c-lim')devis()});
 const canal=()=>document.querySelector('input[name=canal]:checked').value;
 const sources=()=>[...document.querySelectorAll('#srcs input:checked')].map(i=>i.value);
 let dvT=0;
@@ -63,7 +63,7 @@ $('c-go').onclick=async()=>{const st=$('c-st');st.style.color='#b3261e';
 $('c-buy').onclick=()=>tab('wal');
 $('w-pay').onclick=async()=>{const st=$('w-st');st.style.color='#b3261e';try{const r=await api('/api/portefeuille/recharger',{montant:+$('w-amt').value});st.style.color='#1b7a3d';st.textContent='Redirection vers le paiement sécurisé…';location.href=r.redirectUrl}catch(e){st.textContent=e.message}};
 document.addEventListener('click',async e=>{
- const b=e.target.closest('button[data-buy]');if(b){const st=$('b-st');st.style.color='#b3261e';const c=b.dataset.buy;try{await api('/api/portefeuille/acheter',{canal:c,quantite:+$(c==='sms'?'b-sms':'b-mail').value});st.style.color='#1b7a3d';st.textContent='Crédits ajoutés.';await load();tab('wal')}catch(x){st.textContent=x.message}return}
+ const b=e.target.closest('button[data-buy]');if(b){const st=$('b-st');st.style.color='#b3261e';try{await api('/api/portefeuille/acheter',{canal:'email',quantite:+$('b-mail').value});st.style.color='#1b7a3d';st.textContent='Crédits ajoutés.';await load();tab('wal')}catch(x){st.textContent=x.message}return}
  const cp=e.target.closest('[data-copy]');if(cp){const i=$(cp.dataset.copy);i.select();try{await navigator.clipboard.writeText(i.value);cp.textContent='Copié ✓'}catch(x){document.execCommand('copy')}setTimeout(()=>cp.textContent='Copier',1800);return}
  const ca=e.target.closest('[data-cancel]');if(ca){if(!confirm('Annuler cette campagne ? Les messages non envoyés seront remboursés en crédits.'))return;try{await api('/api/depute/campagne/annuler',{id:+ca.dataset.cancel});await load();tab('camp')}catch(x){alert(x.message)}return}
  const tb=e.target.closest('#tabs button');if(tb)tab(tb.dataset.t);

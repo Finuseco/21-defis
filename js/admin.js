@@ -116,7 +116,7 @@ function renderMembers(data) {
       if (m.statut !== 'suspendu') actions += button('Suspendre', { member: m.numero, action: 'suspendu' });
       if (m.statut !== 'bloque') actions += button('Bloquer', { member: m.numero, action: 'bloque' });
       actions += button('Supprimer le compte', { member: m.numero, action: 'supprime' });
-      if (m.grade !== 'membre') actions += button('Portefeuille', { wallet: m.numero });
+      if (m.statut === 'valide') actions += button('Portefeuille', { wallet: m.numero });
     }
     return `<tr><td>${esc(m.numero)}</td><td>${esc([m.prenom,m.postnom,m.nom].filter(Boolean).join(' '))}</td>
       <td>${esc(m.email)}<br>${esc(m.telephone)}</td><td>${esc(m.province)}<br>${esc(m.region || m.ville)}</td>
@@ -369,4 +369,41 @@ $('csv').addEventListener('click', async () => {
 api('/api/admin/session').then(openWorkspace).catch(problem => {
   showLogin();
   if (problem.status !== 401) error(problem);
+});
+
+const smsForm = $('admin-sms');
+const smsLaunch = smsForm.querySelector('[value=lancer]');
+const smsEstimate = smsForm.querySelector('[value=devis]');
+let smsKey;
+for (const province of PROVINCES) $('sms-province').add(new Option(province,province));
+smsForm.addEventListener('input', () => {
+  smsKey = null;
+  smsLaunch.disabled = true;
+  $('admin-sms-etat').textContent = '';
+});
+smsForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const lancer = event.submitter === smsLaunch;
+  if (lancer && smsLaunch.disabled) return;
+  smsEstimate.disabled = smsLaunch.disabled = true;
+  const d = Object.fromEntries(new FormData(smsForm));
+  try {
+    if (lancer) {
+      const r = await api('/api/admin/communications/sms/lancer',{...d,cle:smsKey});
+      $('admin-sms-etat').textContent = `Campagne ${r.id} enregistrée pour ${r.total} destinataire(s).`;
+      smsKey = null;
+    } else {
+      const r = await api('/api/admin/communications/sms/devis',d);
+      if (JSON.stringify(d)!==JSON.stringify(Object.fromEntries(new FormData(smsForm)))) return;
+      $('admin-sms-etat').textContent = `${r.destinataires} destinataire(s) · ${r.credits_sms} crédit(s) · ${r.manque} crédit(s) manquant(s)`;
+      if (r.destinataires && !r.manque) {
+        smsKey ||= crypto.randomUUID();
+        smsLaunch.disabled = false;
+      }
+    }
+  } catch (e) {
+    $('admin-sms-etat').textContent = e.message;
+  } finally {
+    smsEstimate.disabled = false;
+  }
 });

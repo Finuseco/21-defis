@@ -15,7 +15,7 @@ const { Pool } = require('pg');
 
 const env = process.env;
 const PORT = +env.PORT || 8096;
-const SITE_URL = (env.SITE_URL || 'https://21defis.com').replace(/\/$/, '');
+const SITE_URL = (env.SITE_URL || 'https://cdd.cd').replace(/\/$/, '');
 const SITE_ORIGIN = new URL(SITE_URL).origin;
 const TRUST_PROXY = env.TRUST_PROXY === 'true';
 const CONTACT_EMAIL = env.CONTACT_EMAIL || '';
@@ -141,6 +141,10 @@ const cookies = req => Object.fromEntries((req.headers.cookie || '').split(';').
 const cookieHdr = (req, token, maxAge) => ({ 'Set-Cookie': `defis_sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${SITE_ORIGIN.startsWith('https:') ? '; Secure' : ''}` });
 async function startSession(req, res, membreId, code, payload) {
   const token = crypto.randomBytes(32).toString('hex');
+  if (req.mobile) {
+    await q("INSERT INTO sessions(token,membre_id,expire,mobile) VALUES($1,$2,now()+interval '30 days',true)", [sha(token),membreId]);
+    return send(res, code, { ...payload, token, token_type:'Bearer', expires_in:SESSION_DAYS * 86400 });
+  }
   const previous = cookies(req).defis_sid;
   await q(`WITH revoquee AS (DELETE FROM sessions WHERE token=$3)
     INSERT INTO sessions(token,membre_id,expire) VALUES($1,$2,now()+interval '30 days')`,
@@ -148,9 +152,11 @@ async function startSession(req, res, membreId, code, payload) {
   send(res, code, payload, cookieHdr(req, token, SESSION_DAYS * 86400));
 }
 async function user(req) {
-  const t = cookies(req).defis_sid; if (!formatSession.test(t ?? '')) return null;
-  return q1(`SELECT m.* FROM sessions s JOIN membres m ON m.id=s.membre_id WHERE s.token=$1 AND s.expire>now() AND m.statut NOT IN ('suspendu','bloque','supprime')`, [sha(t)]);
+  const t = req.mobile ? mobileToken(req) : cookies(req).defis_sid;
+  if (!formatSession.test(t ?? '')) return null;
+  return q1(`SELECT m.* FROM sessions s JOIN membres m ON m.id=s.membre_id WHERE s.token=$1 AND s.mobile=$2 AND s.expire>now() AND m.statut NOT IN ('suspendu','bloque','supprime')`, [sha(t), Boolean(req.mobile)]);
 }
+const mobileToken = req => /^Bearer ([a-f0-9]{64})$/i.exec(req.headers.authorization || '')?.[1];
 const isDepute = m => m && m.statut === 'valide' && m.grade !== 'membre';
 const fail = (res, code, error, extra = {}) => send(res, code, { error, ...extra });
 const administration = createAdministration({ q, q1, send, fail, clean, sha, connexion, cookies, provinces: PROVINCES, siteUrl: SITE_URL });
@@ -175,7 +181,7 @@ const adminSessionRoutes = new Set(['GET /api/admin/session', 'POST /api/admin/d
 const adminActions = {
   'membre': 'Adhésion', 'compte': 'État du compte', 'grade': 'Grade', 'candidature': 'Candidature',
   'relais/nommer': 'Nomination d’un responsable', 'relais/delegation': 'Délégation de promotion',
-  'portefeuille/ajuster': 'Ajustement de portefeuille', 'article': 'Enregistrement d’article',
+  'portefeuille/ajuster': 'Ajustement de portefeuille', 'communications/sms/lancer': 'Campagne SMS provinciale', 'article': 'Enregistrement d’article',
   'article/supprimer': 'Suppression d’article', 'suggestion': 'Traitement de suggestion'
 };
 
@@ -313,7 +319,7 @@ async function sendWelcome(channel) {
   const message = nomination
     ? `Bonjour ${nom}, vous êtes nommé au poste suivant : ${nomination.titre}${lieu ? ' · ' + lieu : ''}.${nomination.code ? ' Votre ID d’affiliation : ' + nomination.code + '.' : ''} — CDD ASBL`
     : `Bonjour ${nom}, votre demande d’adhésion au CDD ASBL a été reçue. Votre numéro de membre est ${item.numero}.`;
-  const key = `21defis-${SMS_NAMESPACE}-welcome-${item.id}`;
+  const key = `cdd-${SMS_NAMESPACE}-welcome-${item.id}`;
   try {
     let operation;
     if (channel === 'sms') {
@@ -349,7 +355,7 @@ async function worker() {
       const rows = await q(`UPDATE campagne_envois SET statut='envoi', nouvel_essai=now()+interval '20 minutes' WHERE id IN (
         SELECT e.id FROM campagne_envois e JOIN campagnes c ON c.id=e.campagne_id JOIN membres m ON m.id=c.depute_id
         WHERE c.canal=$1 AND e.nouvel_essai<=now() AND (
-          (c.statut='en_cours' AND (e.statut='attente' OR (e.statut='envoi' AND e.sms_requete IS NULL)) AND m.statut='valide' AND m.grade<>'membre')
+          (c.statut='en_cours' AND (e.statut='attente' OR (e.statut='envoi' AND e.sms_requete IS NULL)) AND m.statut='valide' AND (m.grade<>'membre' OR c.ciblage_sms IS NOT NULL))
           OR ($1='sms' AND e.statut='envoi' AND e.sms_requete IS NOT NULL)
         )
         ORDER BY e.nouvel_essai,e.id LIMIT $2 FOR UPDATE OF e SKIP LOCKED)
@@ -358,17 +364,22 @@ async function worker() {
         const c = await q1(`SELECT c.*, m.prenom, m.nom AS mnom, m.statut AS compte, m.grade FROM campagnes c
           JOIN membres m ON m.id=c.depute_id WHERE c.id=$1`, [e.campagne_id]);
         if (!c) continue;
-        if (!e.sms_requete && (c.statut!=='en_cours' || c.compte!=='valide' || c.grade==='membre')) {
+        if (!e.sms_requete && (c.statut!=='en_cours' || c.compte!=='valide' || (c.grade==='membre' && !c.ciblage_sms))) {
           if (c.statut==='annulee') await q('SELECT fn_rembourser_envoi($1,$2)', [e.id, 'Campagne annulée avant envoi']);
           else await q("UPDATE campagne_envois SET statut='attente' WHERE id=$1 AND statut='envoi'", [e.id]);
+          continue;
+        }
+        if (c.ciblage_sms && !e.sms_requete && !await q1(
+          "SELECT id FROM membres WHERE telephone=$1 AND statut='valide' AND accepte_messages",[e.telephone])) {
+          await q('SELECT fn_rembourser_envoi($1,$2)',[e.id,'Destinataire devenu indisponible']);
           continue;
         }
         const sig = c.signature === 'depute' ? `${c.prenom} ${c.mnom}, CDD ASBL` : 'CDD ASBL';
         let operation = null;
         try {
           if (canal === 'sms') {
-            const requete = e.sms_requete || { key: `21defis-${SMS_NAMESPACE}-campaign-${e.id}`,
-              body: sms.payload(e.telephone, campaignSms(c.message,sig)) };
+            const requete = e.sms_requete || { key: `cdd-${SMS_NAMESPACE}-campaign-${e.id}`,
+              body: sms.payload(e.telephone, c.ciblage_sms ? texteCommunication(c.message,e.nom) : campaignSms(c.message,sig)) };
             if (!e.sms_requete) await q('UPDATE campagne_envois SET sms_requete=$1 WHERE id=$2', [requete,e.id]);
             operation = await sms.send(requete.body,requete.key);
           } else await sendMail(e.email, c.sujet || 'Message du CDD ASBL', `${c.message}\n\n— ${sig}`);
@@ -557,7 +568,10 @@ const routes = {
           if (p) { await q('UPDATE membres SET parrain_id=$1 WHERE id=$2 RETURNING id', [p.id, r.id]); await q(`INSERT INTO abonnements(membre_id,depute_id,source) VALUES($1,$2,'lien') ON CONFLICT DO NOTHING RETURNING membre_id`, [r.id, p.id]); }
         }
         await q("INSERT INTO notifications_adhesion(membre_id,canal) VALUES($1,'sms'),($1,'email')", [r.id]);
-        await startSession(req, res, r.id, 201, { numero: r.numero, statut: 'en_attente' });
+        const inscription = { numero:r.numero, statut:'en_attente' };
+        if (!req.mobile && d.assistee === true && await user(req))
+          return send(res,201,{...inscription,assistee:true});
+        await startSession(req,res,r.id,201,inscription);
       }, req, res, d, url, ip);
     } catch (e) {
       fs.rmSync(fpath, { force: true });
@@ -698,14 +712,14 @@ const routes = {
     if (!['sms', 'email'].includes(canal)) return fail(res, 400, 'Canal invalide.');
     const nom = clean(d.nom, 100), message = clean(d.message, canal === 'sms' ? 320 : 5000), sujet = clean(d.sujet, 150);
     if (!nom || message.length < 5) return fail(res, 400, 'Nom de campagne et message requis.');
-    const signature = d.signature === '21defis' ? 'CDD ASBL' : `${m.prenom} ${m.nom}, CDD ASBL`;
+    const signature = d.signature === 'cdd' ? 'CDD ASBL' : `${m.prenom} ${m.nom}, CDD ASBL`;
     if (canal === 'sms' && (!unSegment(campaignSms(message,signature)) || d.message?.length > 320))
       return fail(res, 400, 'Raccourcissez le SMS, signature comprise. Un crédit couvre un segment (160 caractères GSM ou 70 en Unicode).');
     if (canal === 'email' && !sujet) return fail(res, 400, 'Objet du mail requis.');
     if (!sources.length) return fail(res, 400, 'Choisissez au moins un groupe de destinataires.');
     if (canal === 'sms' ? !smsConfigured() : !emailConfigured()) return fail(res, 503, `L’envoi de ${canal === 'sms' ? 'SMS' : 'e-mails'} n’est pas encore activé sur le serveur.`);
     const a = audience(canal, sources, m.id, d.limite);
-    const c = await q1(`INSERT INTO campagnes(depute_id,canal,nom,sujet,message,signature,sources) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id::int AS id`, [m.id, canal, nom, sujet, message, d.signature === '21defis' ? '21defis' : 'depute', sources]);
+    const c = await q1(`INSERT INTO campagnes(depute_id,canal,nom,sujet,message,signature,sources) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id::int AS id`, [m.id, canal, nom, sujet, message, d.signature === 'cdd' ? 'cdd' : 'depute', sources]);
     await q(`INSERT INTO campagne_envois(campagne_id,nom,telephone,email) SELECT ${c.id}, nom, NULLIF(telephone,''), NULLIF(email,'') FROM (${a.sql}) t RETURNING id`, a.params).catch(async e => { await q('DELETE FROM campagnes WHERE id=$1 RETURNING id', [c.id]); throw e; });
     const r = (await q1('SELECT fn_lancer_campagne($1) AS r', [c.id])).r;
     if (!r.ok) { await q('DELETE FROM campagnes WHERE id=$1 RETURNING id', [c.id]); return fail(res, r.erreur === 'Crédits insuffisants' ? 402 : 400, r.erreur, { besoin: r.besoin, credits: r.credits }); }
@@ -722,7 +736,7 @@ const routes = {
     if (!CASHPAY_API_KEY) return fail(res, 503, 'Le paiement en ligne n’est pas encore activé sur le serveur.');
     const min = +(await q1(`SELECT valeur FROM parametres WHERE cle='recharge_min_usd'`)).valeur, montant = Math.round((+d.montant || 0) * 100) / 100;
     if (!(montant >= min) || montant > 2000) return fail(res, 400, `Montant invalide : de ${min} $ à 2000 $.`);
-    const reference = `W21-${m.numero}-${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`;
+    const reference = `CDD-${m.numero}-${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`;
     await q('INSERT INTO paiements(reference,membre_id,montant_usd) VALUES($1,$2,$3) RETURNING id', [reference, m.id, montant]);
     try {
       const s = await cashpayCheckout({ amount: montant, currency: 'USD', reference, description: 'Recharge du portefeuille — CDD ASBL',
@@ -733,6 +747,7 @@ const routes = {
   },
   'POST /api/portefeuille/acheter': async (req, res, d) => {
     const m = await user(req); if (!isDepute(m)) return fail(res, 403, 'Réservé aux députés validés.');
+    if (d.canal === 'sms') return fail(res,403,'Les crédits SMS sont attribués par l’administration générale.');
     const r = (await q1('SELECT fn_acheter_credits($1,$2,$3) AS r', [m.id, d.canal, Math.floor(+d.quantite || 0)])).r; send(res, r.ok ? 200 : 402, r.ok ? r : { error: r.erreur, cout: r.cout });
   },
   'POST /api/webhooks/cashpay': async (req, res, d, url, ip, raw) => {
@@ -872,8 +887,13 @@ const routes = {
     send(res, 200, { ok: true });
   },
   'POST /api/admin/portefeuille/ajuster': async (req, res, d) => {
-    const m = await q1('SELECT id FROM membres WHERE numero=$1', [+d.numero]); if (!m) return fail(res, 404, 'Introuvable');
+    const numero = identifiantMembre(d.numero);
+    const m = numero && await q1("SELECT id FROM membres WHERE numero=$1 AND statut='valide'", [numero]);
+    if (!m) return fail(res,404,'Membre validé introuvable.');
+    await q('INSERT INTO portefeuilles(membre_id) VALUES($1) ON CONFLICT DO NOTHING',[m.id]);
     const usd = Math.round((+d.usd || 0) * 100) / 100, sms = Math.trunc(+d.sms || 0), mail = Math.trunc(+d.email || 0);
+    if (!Number.isFinite(usd) || Math.abs(usd)>1000000 || Math.abs(sms)>1000000 || Math.abs(mail)>1000000)
+      return fail(res,400,'Montant ou quantité hors limites.');
     const r = await q1(`UPDATE portefeuilles SET solde_usd=solde_usd+$1, credits_sms=credits_sms+$2, credits_email=credits_email+$3, maj_le=now() WHERE membre_id=$4 AND solde_usd+$1>=0 AND credits_sms+$2>=0 AND credits_email+$3>=0 RETURNING *`, [usd, sms, mail, m.id]);
     if (!r) return fail(res, 400, 'Ajustement impossible (portefeuille inexistant ou solde négatif).');
     await q(`INSERT INTO mouvements(membre_id,type,montant_usd,credits_sms,credits_email,description) VALUES($1,'ajustement',$2,$3,$4,'Ajustement administration') RETURNING id`, [m.id, usd, sms, mail]); send(res, 200, { ok: true });
@@ -905,10 +925,147 @@ const routes = {
   }
 };
 
+function texteCommunication(message, nom) {
+  return campaignSms(message.replaceAll('{nom}', () => nom), 'CDD ASBL');
+}
+
+async function communicationSms(req,res,d, lancer) {
+  const admin = req.admin?.role === 'administrateur';
+  const numero = admin ? identifiantMembre(d.numero) : null;
+  if (admin && !numero) return fail(res,400,'Indiquez le numéro du portefeuille à débiter.');
+  const m = admin ? await q1('SELECT * FROM membres WHERE numero=$1',[numero]) : await user(req);
+  if (m?.statut !== 'valide') return fail(res,403,'Compte validé requis.');
+  if (lancer) {
+    const compte = await q1('SELECT statut,grade FROM membres WHERE id=$1 FOR UPDATE',[m.id]);
+    if (compte?.statut !== 'valide') return fail(res,403,'Compte validé requis.');
+    m.grade = compte.grade;
+  }
+  const n = admin ? null : await q1(`SELECT id,fonction,province FROM nominations_relais
+    WHERE membre_id=$1 AND fin_le IS NULL ${lancer ? 'FOR SHARE' : ''}`,[m.id]);
+  const national = admin || n?.fonction === 'president_national';
+  const provincial = n?.fonction === 'president_provincial';
+  const ambassadeur = n?.fonction === 'ambassadeur';
+  if (!national && !provincial && !ambassadeur && m.grade !== 'depute')
+    return fail(res,403,'Votre fonction ne permet pas de lancer des communications SMS.');
+  const province = clean(d.province,80) || n?.province || (!national ? m.province : '');
+  if (!PROVINCES.includes(province) || (!national && province !== (n?.province || m.province)))
+    return fail(res,403,'Province hors de votre périmètre.');
+  const secteur = clean(d.secteur,120);
+  const role = clean(d.role,32) || 'tous';
+  if (!['tous','membre','depute','ambassadeur'].includes(role)) return fail(res,400,'Rôle destinataire invalide.');
+  const nom = clean(d.nom,150), message = clean(d.message,320), cle = clean(d.cle,36);
+  if (!nom || message.length < 5 || typeof d.message !== 'string' || d.message.length > 320)
+    return fail(res,400,'Nom de campagne et message requis.');
+  if (lancer && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(cle))
+    return fail(res,400,'Clé UUID de lancement requise.');
+  const ciblage = {province,secteur,role};
+  if (lancer) {
+    const prior = await q1('SELECT id::text,total,nom,message,ciblage_sms FROM campagnes WHERE depute_id=$1 AND cle_lancement=$2',[m.id,cle]);
+    if (prior) {
+      if (prior.nom !== nom || prior.message !== message || Object.keys(ciblage).some(k=>prior.ciblage_sms[k]!==ciblage[k]))
+        return fail(res,409,'Cette clé est déjà utilisée par une autre campagne.');
+      return send(res,200,{id:prior.id,total:prior.total});
+    }
+  }
+  const audience = await q(`SELECT DISTINCT ON (r.telephone) r.telephone,concat_ws(' ',r.prenom,r.nom) AS nom
+    FROM membres r
+    LEFT JOIN nominations_relais poste ON poste.membre_id=r.id AND poste.fin_le IS NULL AND poste.fonction='ambassadeur'
+    LEFT JOIN affiliations_relais f ON f.membre_id=r.id
+    LEFT JOIN nominations_relais branche ON branche.id=f.nomination_id AND branche.fin_le IS NULL
+    WHERE r.statut='valide' AND r.accepte_messages AND r.telephone<>'' AND r.province=$1
+      AND ($2='' OR lower($2) IN (lower(r.region),lower(r.ville),lower(branche.territoire),lower(branche.commune),lower(poste.territoire),lower(poste.commune)))
+      AND ($3::bigint IS NULL OR branche.id=$3)
+      AND ($4::bigint IS NULL OR EXISTS(SELECT 1 FROM abonnements WHERE membre_id=r.id AND depute_id=$4))
+      AND ($5='tous' OR ($5='ambassadeur' AND poste.id IS NOT NULL) OR ($5=r.grade AND poste.id IS NULL))
+    ORDER BY r.telephone,r.id LIMIT 10001`,[province,secteur,ambassadeur ? n.id : null,
+    national || provincial || ambassadeur ? null : m.id,role]);
+  if (audience.length > 10000) return fail(res,400,'Ciblez un secteur plus précis, la limite est de 10 000 destinataires par campagne.');
+  if (!unSegment(texteCommunication(message,'Membre')) || audience.some(r=>!unSegment(texteCommunication(message,r.nom))))
+    return fail(res,400,'Raccourcissez le message pour que chaque envoi personnalisé tienne dans un seul SMS.');
+  const wallet = await q1('SELECT credits_sms FROM portefeuilles WHERE membre_id=$1',[m.id]);
+  const credits = wallet?.credits_sms ?? 0;
+  const devis = { destinataires:audience.length, credits_sms:credits, manque:Math.max(0,audience.length-credits), ciblage };
+  if (!lancer) return send(res,200,devis);
+  if (!audience.length) return fail(res,400,'Aucun destinataire.');
+  if (devis.manque) return fail(res,402,'Crédits SMS insuffisants.',devis);
+  const c = await q1(`INSERT INTO campagnes(depute_id,canal,nom,message,signature,sources,ciblage_sms,cle_lancement)
+     VALUES($1,'sms',$2,$3,'cdd',ARRAY[]::text[],$4,$5) RETURNING id::text`,[m.id,nom,message,ciblage,cle]);
+  await q(`INSERT INTO campagne_envois(campagne_id,nom,telephone)
+    SELECT $1,x.nom,x.telephone FROM jsonb_to_recordset($2::jsonb) AS x(nom text,telephone text)`,[c.id,JSON.stringify(audience)]);
+  const { r } = await q1('SELECT fn_lancer_campagne($1) AS r',[c.id]);
+  if (!r.ok) return fail(res,402,r.erreur,{besoin:r.besoin,credits:r.credits});
+  send(res,201,{id:c.id,total:r.total});
+}
+
+for (const base of ['/api/communications','/api/admin/communications']) {
+  routes['POST '+base+'/sms/devis'] = (req,res,d)=>communicationSms(req,res,d,false);
+  routes['POST '+base+'/sms/lancer'] = (req,res,d)=>communicationSms(req,res,d,true);
+}
+
+const mobileRoutes = {
+  'POST /api/mobile/v1/connexion': 'POST /api/login',
+  'POST /api/mobile/v1/deconnexion': 'POST /api/mobile/deconnexion',
+  'GET /api/mobile/v1/adhesion/options': 'GET /api/adhesion/options',
+  'GET /api/mobile/v1/adhesion/branche': 'GET /api/adhesion/branche',
+  'POST /api/mobile/v1/adhesion': 'POST /api/adhesion',
+  'GET /api/mobile/v1/parrainage': 'GET /api/relais/invitation',
+  'GET /api/mobile/v1/profil': 'GET /api/mobile/profil',
+  'GET /api/mobile/v1/profil/photo': 'GET /api/moi/portrait',
+  'GET /api/mobile/v1/activites': 'GET /api/mobile/activites',
+  'GET /api/mobile/v1/reseau': 'GET /api/relais',
+  'POST /api/mobile/v1/campagnes/sms/devis': 'POST /api/communications/sms/devis',
+  'POST /api/mobile/v1/campagnes/sms/lancer': 'POST /api/communications/sms/lancer',
+  'POST /api/mobile/v1/campagnes/annuler': 'POST /api/mobile/campagnes/annuler'
+};
+
+routes['POST /api/mobile/deconnexion'] = async (req,res) => {
+  const t = req.mobile && mobileToken(req);
+  if (t) await q('DELETE FROM sessions WHERE token=$1 AND mobile', [sha(t)]);
+  send(res,200,{ok:true});
+};
+
+routes['GET /api/mobile/profil'] = async (req,res) => {
+  if (!req.mobile) return fail(res,404,'Introuvable.');
+  const m = await user(req);
+  if (!m) return fail(res,401,'Connexion requise.');
+  const fonction = await q1(`SELECT fonction,titre,province,territoire,commune FROM nominations_relais
+     WHERE membre_id=$1 AND fin_le IS NULL`,[m.id]);
+  send(res,200,{ membre:{ ...moiOut(m), numero:String(m.numero), photo:m.portrait_fichier ? '/api/mobile/v1/profil/photo' : null }, nomination:fonction });
+};
+
+routes['GET /api/mobile/activites'] = async (req,res) => {
+  if (!req.mobile) return fail(res,404,'Introuvable.');
+  const m = await user(req);
+  if (!m) return fail(res,401,'Connexion requise.');
+  const [credits, campagnes, reseau] = await Promise.all([
+    q1('SELECT credits_sms FROM portefeuilles WHERE membre_id=$1',[m.id]),
+    q(`SELECT id::text,nom,canal,statut,total,envoyes,echecs,cree_le,ciblage_sms
+       FROM campagnes WHERE depute_id=$1 ORDER BY id DESC LIMIT 50`,[m.id]),
+    q1(`SELECT
+      (SELECT count(*)::int FROM affiliations_relais WHERE parrain_id=$1) AS parrainages,
+      (SELECT count(*)::int FROM abonnements WHERE depute_id=$1) AS abonnes,
+      (SELECT count(*)::int FROM affiliations_relais f JOIN nominations_relais n ON n.id=f.nomination_id
+        WHERE n.membre_id=$1 AND n.fin_le IS NULL) AS affilies`,[m.id])
+  ]);
+  send(res,200,{credits_sms:credits?.credits_sms ?? 0,campagnes,reseau});
+};
+
+routes['POST /api/mobile/campagnes/annuler'] = async (req,res,d) => {
+  if (!req.mobile) return fail(res,404,'Introuvable.');
+  const m = await user(req);
+  if (m?.statut !== 'valide') return fail(res,403,'Adhésion validée requise.');
+  const id = identifiantMembre(d.id);
+  if (!id) return fail(res,400,'Identifiant de campagne invalide.');
+  const { r } = await q1('SELECT fn_annuler_campagne($1,$2) AS r',[id,m.id]);
+  send(res,r.ok ? 200 : 400,r.ok ? r : {error:r.erreur});
+};
+
 http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x'), key = req.method + ' ' + url.pathname, ip = ipClient(req,TRUST_PROXY);
-    const h = routes[key];
+    req.mobile = url.pathname.startsWith('/api/mobile/v1/');
+    const route = req.mobile ? mobileRoutes[key] : key;
+    const h = route && routes[route];
     if (!h) return fail(res, 404, 'Introuvable');
     const adminRequest = url.pathname.startsWith('/api/admin/');
     if (req.method === 'POST' && key !== 'POST /api/webhooks/cashpay' &&
@@ -925,8 +1082,8 @@ http.createServer(async (req, res) => {
     if (req.method === 'POST') {
       if (!/^application\/json(?:[ \t]*;|$)/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'JSON requis');
       if (limited('post:' + ip, 120)) return fail(res, 429, 'Trop de requêtes, réessayez dans une minute.');
-      const login = ['/api/login','/api/admin/connexion'].includes(url.pathname);
-      raw = await readBody(req, login ? 4096 : url.pathname === '/api/adhesion' ? 11 * 1048576 : ['/api/depute/photo','/api/moi/portrait'].includes(url.pathname) ? 3 * 1048576 : 400000);
+      const login = ['POST /api/login','POST /api/admin/connexion'].includes(route);
+      raw = await readBody(req, login ? 4096 : route === 'POST /api/adhesion' ? 11 * 1048576 : ['POST /api/depute/photo','POST /api/moi/portrait'].includes(route) ? 3 * 1048576 : 400000);
       try { data = JSON.parse(raw || '{}'); if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(); } catch { return fail(res, 400, 'JSON invalide'); }
     }
     if (key === 'POST /api/admin/connexion') {
@@ -934,7 +1091,7 @@ http.createServer(async (req, res) => {
       const delai = await connexion.delai('administration',ip,email);
       if (delai) return send(res,429,{error:'Trop de tentatives. Réessayez dans quelques minutes.'},{'Retry-After':String(delai)});
     }
-    if ((adminRequest && req.method === 'POST') || ['POST /api/candidature','POST /api/relais/nommer','POST /api/relais/affiliation','POST /api/relais/promouvoir'].includes(key)) await transactionWrite(h, req, res, data, url, ip, raw);
+    if (route === 'POST /api/communications/sms/lancer' || (adminRequest && req.method === 'POST') || ['POST /api/candidature','POST /api/relais/nommer','POST /api/relais/affiliation','POST /api/relais/promouvoir'].includes(key)) await transactionWrite(h, req, res, data, url, ip, raw);
     else await h(req, res, data, url, ip, raw);
   } catch (e) {
     if (e.status===413) { if (!res.headersSent) fail(res,413,e.message); return; }

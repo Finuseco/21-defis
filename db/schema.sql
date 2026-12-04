@@ -160,7 +160,7 @@ CREATE TABLE IF NOT EXISTS campagnes (
   nom             TEXT NOT NULL,
   sujet           TEXT NOT NULL DEFAULT '',
   message         TEXT NOT NULL,
-  signature       TEXT NOT NULL DEFAULT 'depute' CHECK (signature IN ('depute','21defis')),
+  signature       TEXT NOT NULL DEFAULT 'depute' CHECK (signature IN ('depute','cdd')),
   sources         TEXT[] NOT NULL DEFAULT '{}',    -- abonnes | province | tous | contacts
   statut          TEXT NOT NULL DEFAULT 'brouillon' CHECK (statut IN ('brouillon','en_cours','terminee','annulee')),
   total           INTEGER NOT NULL DEFAULT 0,
@@ -250,6 +250,15 @@ BEGIN
             p_quantite || ' crédits ' || p_canal);
   RETURN json_build_object('ok', true, 'cout', cout, 'solde_usd', w.solde_usd, 'credits_sms', w.credits_sms, 'credits_email', w.credits_email);
 END $$;
+
+-- Met à niveau également les installations existantes.
+ALTER TABLE campagnes DROP CONSTRAINT IF EXISTS campagnes_signature_check;
+UPDATE campagnes SET signature='cdd' WHERE signature NOT IN ('depute','cdd');
+ALTER TABLE campagnes ADD CONSTRAINT campagnes_signature_check CHECK (signature IN ('depute','cdd'));
+ALTER TABLE campagnes ADD COLUMN IF NOT EXISTS ciblage_sms JSONB;
+ALTER TABLE campagnes ADD COLUMN IF NOT EXISTS cle_lancement UUID;
+CREATE UNIQUE INDEX IF NOT EXISTS campagnes_lancement_idx ON campagnes(depute_id,cle_lancement);
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS mobile BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- Lance une campagne : réserve les crédits (1 par destinataire) puis passe en « en_cours »
 CREATE OR REPLACE FUNCTION fn_lancer_campagne(p_campagne BIGINT)

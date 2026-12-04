@@ -3,6 +3,9 @@ const dep=(d,suivi)=>`<div class="dep"><div class="av" style="${d.photo?`backgro
 async function init(){
  let d;try{d=await api('/api/moi')}catch(e){if(e.status===401){location.href='connexion.html';return}$('err').textContent=e.message;return}
  const m=d.membre;
+ api('/api/relais/invitation').then(({branche,code_parrain})=>{
+  if(branche) $('inviter-membre').href='adhesion.html?'+new URLSearchParams({amb:branche.code,r:code_parrain,assistee:1});
+ }).catch(()=>{});
  $('ma-nationalite').value=m.nationalite || '';
  $('mon-contact').textContent = m.telephone ? `Téléphone · +${m.telephone}` : '';
  $('espace-couverture').innerHTML=dashboardUI.cover();

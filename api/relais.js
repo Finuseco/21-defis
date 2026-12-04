@@ -25,7 +25,7 @@ module.exports = function createRelais({ q, q1, user, send, fail, clean, provinc
   async function branch(code, ref = '', lock = false) {
     const nomination = await q1(`SELECT n.id,n.membre_id,n.province,n.territoire,n.commune,n.titre
       FROM nominations_relais n JOIN membres m ON m.id=n.membre_id
-      WHERE n.code=$1 AND n.fonction='ambassadeur' AND n.fin_le IS NULL AND m.statut='valide'
+      WHERE (n.code=$1 OR m.numero=CASE WHEN $1 ~ '^[0-9]{1,19}$' THEN CASE WHEN $1::numeric <= 9223372036854775807 THEN $1::bigint END END) AND n.fonction='ambassadeur' AND n.fin_le IS NULL AND m.statut='valide'
       ${lock ? 'FOR SHARE OF n,m' : ''}`, [clean(code,32).toUpperCase()]);
     if (!nomination) return null;
     if (ref) {
@@ -141,7 +141,7 @@ module.exports = function createRelais({ q, q1, user, send, fail, clean, provinc
   async function invitation(req,res) {
     const m = await user(req);
     if (m?.statut !== 'valide') return fail(res,403,'Une adhésion validée est requise.');
-    const a = await q1(`SELECT n.code,n.titre,n.province,n.territoire,n.commune
+    const a = await q1(`SELECT n.code,n.titre,n.province,n.territoire,n.commune,b.numero::text AS numero
       FROM nominations_relais n JOIN membres b ON b.id=n.membre_id AND b.statut='valide'
       LEFT JOIN affiliations_relais f ON f.nomination_id=n.id AND f.membre_id=$1
       WHERE n.fonction='ambassadeur' AND n.fin_le IS NULL AND (n.membre_id=$1 OR f.membre_id IS NOT NULL)

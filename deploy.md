@@ -11,7 +11,7 @@ psql postgres://defis:MOT_DE_PASSE@localhost/defis -f db/schema.sql
 
 ## 2. Application
 ```bash
-git clone https://github.com/Finuseco/21-defis.git /var/www/21defis && cd /var/www/21defis
+cd /var/www/cdd-asbl # dépôt Git déjà cloné
 npm install --omit=dev
 cp .env.example .env     # puis renseigner les valeurs
 set -a; . ./.env; set +a
@@ -32,7 +32,7 @@ pm2 restart defis-api --update-env
 ```nginx
 server {
   server_name votre-domaine.com;
-  root /var/www/21defis;  index index.html;
+  root /var/www/cdd-asbl;  index index.html;
   client_max_body_size 10m;                 # capture de pièce d'identité
   location ^~ /api/ { proxy_pass http://127.0.0.1:8096; proxy_set_header X-Forwarded-For $remote_addr; proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto $scheme; }
   location ~ /\.(?!well-known(?:/|$)) { deny all; }

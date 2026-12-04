@@ -1,0 +1,49 @@
+# API Android du CDD ASBL
+
+Base HTTPS de production `https://cdd.cd/api/mobile/v1`. Les requêtes POST utilisent
+`Content-Type: application/json`. Les réponses sont JSON, sauf la photo de profil.
+Les routes privées attendent `Authorization: Bearer <token>`. Conserver le jeton
+dans un stockage chiffré par Android Keystore et l’effacer à la déconnexion.
+
+| Méthode et route | Données et réponse |
+| --- | --- |
+| POST `/connexion` | `numero` (chaîne), `mot_de_passe`. Renvoie `token`, `token_type`, `expires_in`. |
+| POST `/deconnexion` | Corps vide `{}`. Révoque le jeton courant. |
+| GET `/adhesion/options` | Serment, version, motifs et profil présidentiel. |
+| GET `/adhesion/branche?amb=ID&r=CODE` | Vérifie le code d’affiliation ou le numéro de membre de l’ambassadeur actif. `r` est facultatif. |
+| POST `/adhesion` | Enregistre un nouveau membre en attente. Renvoie le numéro et le jeton de ce nouveau compte. |
+| GET `/parrainage` | Branche active, identifiant et numéro de l’ambassadeur, code de parrainage du membre connecté. |
+| GET `/profil` | Données du membre connecté et sa nomination active, si elle existe. |
+| GET `/profil/photo` | Portrait privé du membre connecté. |
+| GET `/reseau` | Tableau du relais, selon le périmètre de la nomination active. |
+| GET `/activites` | Crédits SMS, compteurs du réseau et 50 dernières campagnes. |
+| POST `/campagnes/sms/devis` | Compte des destinataires, crédits SMS disponibles et manquants. |
+| POST `/campagnes/sms/lancer` | Même ciblage, avec `cle` (UUID). Renvoie l’identifiant et le total. Réutiliser le même UUID et le même corps lors d’une reprise réseau. |
+| POST `/campagnes/annuler` | `id` de la campagne du compte connecté. |
+
+Pour l’adhésion, le contrat reprend le formulaire web. Champs `prenom`, `nom`,
+`postnom`, `date_naissance` (AAAA-MM-JJ), `email`, `telephone`, `pays`,
+`province`, `region`, `ville`, `nationalite`, `piece_type`, `piece_numero`,
+`piece_image`, `portrait`, `mot_de_passe`, `ambassadeur`, `parrain`
+(facultatif), `charte`, `rgpd`, `serment`, `serment_version`,
+`suivi_president`, `motifs` et `accepte_messages` (facultatif). Les images
+sont des URL de données Base64, avec 2 Mio maximum pour le portrait et 5 Mio pour
+la pièce. Le mot de passe doit être choisi par la personne qui adhère.
+
+Pour les SMS, transmettre `nom`, `message`, `province`, éventuellement
+`secteur` et `role` (`tous`, `membre`, `depute`, `ambassadeur`).
+Le secteur correspond à une égalité de libellé, sans tenir compte de la casse,
+sur la région, la ville, le territoire ou la commune. `{nom}` personnalise le
+message. Seuls les membres validés ayant accepté les communications sont
+éligibles. Un député cible ses abonnés dans sa province, un ambassadeur sa
+branche, un président provincial sa province, et le président national la
+province qu’il sélectionne. Un SMS consomme un crédit.
+
+L’administration générale attribue les crédits et lance ses propres
+communications dans le portail web. Lorsqu’elle lance une campagne, elle
+sélectionne explicitement le portefeuille à débiter. L’encaissement d’une
+cotisation et l’attribution de crédits SMS sont deux opérations distinctes.
+
+Les erreurs renvoient `error`. Traiter notamment 401 (session absente ou expirée),
+402 (crédits insuffisants), 403 (autorisation), 409 (conflit) et 429 (limite,
+respecter `Retry-After`).

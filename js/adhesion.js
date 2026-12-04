@@ -56,6 +56,7 @@ form.addEventListener('submit',async e=>{
   const fields = new FormData(form);
   const d = Object.fromEntries(fields);
   d.parrain = codeParrain;
+  d.assistee = invite.get('assistee') === '1';
   d.motifs = fields.getAll('motifs');
   if (!d.motifs.length) { st.textContent = 'Choisissez au moins un motif d’adhésion.'; return; }
   d.serment = fields.has('serment');
