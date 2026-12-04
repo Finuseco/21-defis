@@ -350,7 +350,7 @@ $('csv').addEventListener('click', async () => {
   const csv = [headers.join(','), ...results.map(m => headers.map(key => cell(m[key])).join(','))].join('\n');
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv' }));
-  link.download = 'membres-21defis.csv';
+  link.download = 'membres-cdd.csv';
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 });

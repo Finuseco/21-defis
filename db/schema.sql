@@ -1,5 +1,5 @@
 -- =====================================================================
---  Les 21 Défis — Base de données PostgreSQL (version 14+)
+--  CDD — Base de données PostgreSQL (version 14+)
 --  Installation :  createdb defis && psql defis -f db/schema.sql
 --  Fichier idempotent : peut être relancé sans casser les données.
 -- =====================================================================

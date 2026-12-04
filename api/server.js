@@ -1,4 +1,4 @@
-/* API Les 21 Défis — Node 20+, PostgreSQL.
+/* API CDD — Node 20+, PostgreSQL.
    Variables d'environnement : voir .env.example */
 const http = require('node:http');
 const fs = require('node:fs');
@@ -39,7 +39,7 @@ if (!env.DATABASE_URL && !env.PGHOST && !env.PGDATABASE) { console.error('DATABA
 
 const PROVINCES = ['Kinshasa','Kongo Central','Kwango','Kwilu','Mai-Ndombe','Équateur','Tshuapa','Mongala','Nord-Ubangi','Sud-Ubangi','Haut-Uélé','Bas-Uélé','Ituri','Tshopo','Haut-Lomami','Haut-Katanga','Lualaba','Tanganyika','Maniema','Nord-Kivu','Sud-Kivu','Kasaï','Kasaï Central','Kasaï Oriental','Lomami','Sankuru'];
 const GRADES = ['membre', 'depute', 'gouverneur', 'coordinateur', 'candidat'];
-const SERMENT_ADHESION = 'Je m’engage à respecter les statuts et la charte des 21 Défis, à agir pacifiquement, à respecter les personnes et à servir l’intérêt général.';
+const SERMENT_ADHESION = 'Je m’engage à respecter les statuts et la charte du CDD, à agir pacifiquement, à respecter les personnes et à servir l’intérêt général.';
 const SERMENT_MANDAT = 'Je m’engage à servir la population avec intégrité, à respecter les lois et les statuts du mouvement et à rendre compte de mes responsabilités.';
 const SERMENT_VERSION = 'adhesion-v1';
 const CATEGORIES = ['actualite', 'politique', 'visite', 'evenement'];
@@ -222,10 +222,10 @@ async function sendMail(to, subject, text, { transactionnel = false, messageId }
   const tok = hmac('unsub:' + to.toLowerCase()), link = `${SITE_URL}/api/desabonner?e=${encodeURIComponent(to)}&t=${tok}`;
   const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;border:1px solid #dde2f2;border-radius:14px;overflow:hidden">
-<div style="background:#0b1a52;color:#fff;padding:18px 22px;font-weight:800;font-size:18px">Les 21 Défis — pour un Congo futur et prospère</div>
+<div style="background:#0b1a52;color:#fff;padding:18px 22px;font-weight:800;font-size:18px">CDD — pour un Congo futur et prospère</div>
 <div style="height:5px;background:linear-gradient(90deg,#1f3a9c 33%,#f7d618 33% 66%,#ce1126 66%)"></div>
 <div style="padding:24px 22px;color:#1c2547;font-size:16px;line-height:1.6">${esc(text).replace(/\n/g, '<br>')}</div>
-${transactionnel ? '' : `<div style="padding:14px 22px;background:#f4f6fc;color:#4f5b86;font-size:12px">Vous recevez ce message car vous êtes membre ou contact des 21 Défis. <a href="${esc(link)}" style="color:#1f3a9c">Se désabonner</a></div>`}</div>`;
+${transactionnel ? '' : `<div style="padding:14px 22px;background:#f4f6fc;color:#4f5b86;font-size:12px">Vous recevez ce message car vous êtes membre ou contact du CDD. <a href="${esc(link)}" style="color:#1f3a9c">Se désabonner</a></div>`}</div>`;
   const info = await mailer.sendMail({ from: env.MAIL_FROM, to, subject, messageId, html,
     text: transactionnel ? text : text + `\n\nSe désabonner : ${link}`,
     ...(transactionnel ? {} : { headers: { 'List-Unsubscribe': `<${link}>` } }) });
@@ -256,11 +256,11 @@ async function sendWelcome(channel) {
   try {
     let operation;
     if (channel === 'sms') {
-      const requete = item.requete || { key, body: sms.payload(item.telephone, `Bienvenue aux 21 Defis, ${nom}. Votre demande d'adhesion est recue. Membre n° ${item.numero}.`) };
+      const requete = item.requete || { key, body: sms.payload(item.telephone, `Bienvenue au CDD, ${nom}. Votre demande d'adhesion est recue. Membre n° ${item.numero}.`) };
       if (!item.requete) await q('UPDATE notifications_adhesion SET requete=$1 WHERE id=$2', [requete,item.id]);
       operation = await sms.send(requete.body,requete.key);
     } else {
-      operation = await sendMail(item.email, 'Bienvenue aux 21 Défis', `Bonjour ${nom},\n\nNous avons reçu votre adhésion. Votre numéro de membre est ${item.numero}.\nConsultez votre espace membre pour suivre votre dossier.\n\nLes 21 Défis`,
+      operation = await sendMail(item.email, 'Bienvenue au CDD', `Bonjour ${nom},\n\nNous avons reçu votre adhésion. Votre numéro de membre est ${item.numero}.\nConsultez votre espace membre pour suivre votre dossier.\n\nCDD`,
         { transactionnel: true, messageId: `<${key}@${new URL(SITE_URL).hostname}>` });
     }
     await q("UPDATE notifications_adhesion SET statut='acceptee', operation=$1, traite_le=now(), erreur=NULL WHERE id=$2", [operation,item.id]);
@@ -301,7 +301,7 @@ async function worker() {
           else await q("UPDATE campagne_envois SET statut='attente' WHERE id=$1 AND statut='envoi'", [e.id]);
           continue;
         }
-        const sig = c.signature === 'depute' ? `${c.prenom} ${c.mnom}, Les 21 Défis` : 'Les 21 Défis';
+        const sig = c.signature === 'depute' ? `${c.prenom} ${c.mnom}, CDD` : 'CDD';
         let operation = null;
         try {
           if (canal === 'sms') {
@@ -309,7 +309,7 @@ async function worker() {
               body: sms.payload(e.telephone, campaignSms(c.message,sig)) };
             if (!e.sms_requete) await q('UPDATE campagne_envois SET sms_requete=$1 WHERE id=$2', [requete,e.id]);
             operation = await sms.send(requete.body,requete.key);
-          } else await sendMail(e.email, c.sujet || 'Message des 21 Défis', `${c.message}\n\n— ${sig}`);
+          } else await sendMail(e.email, c.sujet || 'Message du CDD', `${c.message}\n\n— ${sig}`);
         } catch (err) {
           if (canal === 'sms' && err.retryable) await q("UPDATE campagne_envois SET nouvel_essai=now()+$1*interval '1 second', erreur=$2 WHERE id=$3",
             [err.seconds,err.message,e.id]);
@@ -369,7 +369,7 @@ const routes = {
     if (!e || !same(t, hmac('unsub:' + e))) return res.end('<p style="font-family:sans-serif;padding:30px">Lien invalide.</p>');
     await q('UPDATE membres SET accepte_messages=FALSE WHERE lower(email)=$1 RETURNING id', [e]);
     await q('UPDATE contacts SET desabonne=TRUE WHERE lower(email)=$1 RETURNING id', [e]);
-    res.end('<p style="font-family:sans-serif;padding:30px;font-size:18px">Vous êtes désabonné : vous ne recevrez plus de messages des 21 Défis.</p>');
+    res.end('<p style="font-family:sans-serif;padding:30px;font-size:18px">Vous êtes désabonné : vous ne recevrez plus de messages du CDD.</p>');
   },
 
   /* ---------- Adhésion & compte ---------- */
@@ -455,7 +455,7 @@ const routes = {
   },
   'GET /api/defis': async (req, res) => {
     const m = await user(req); if (!m) return fail(res, 401, 'Connexion requise');
-    if (m.statut !== 'valide') return fail(res, 403, 'Les 21 défis sont réservés aux membres dont l’adhésion est validée.');
+    if (m.statut !== 'valide') return fail(res, 403, 'Les défis du CDD sont réservés aux membres dont l’adhésion est validée.');
     send(res, 200, DEFIS);
   },
   'POST /api/suivre': async (req, res, d) => {
@@ -562,7 +562,7 @@ const routes = {
     if (!['sms', 'email'].includes(canal)) return fail(res, 400, 'Canal invalide.');
     const nom = clean(d.nom, 100), message = clean(d.message, canal === 'sms' ? 320 : 5000), sujet = clean(d.sujet, 150);
     if (!nom || message.length < 5) return fail(res, 400, 'Nom de campagne et message requis.');
-    const signature = d.signature === '21defis' ? 'Les 21 Défis' : `${m.prenom} ${m.nom}, Les 21 Défis`;
+    const signature = d.signature === '21defis' ? 'CDD' : `${m.prenom} ${m.nom}, CDD`;
     if (canal === 'sms' && (!unSegment(campaignSms(message,signature)) || d.message?.length > 320))
       return fail(res, 400, 'Raccourcissez le SMS, signature comprise. Un crédit couvre un segment (160 caractères GSM ou 70 en Unicode).');
     if (canal === 'email' && !sujet) return fail(res, 400, 'Objet du mail requis.');
@@ -589,7 +589,7 @@ const routes = {
     const reference = `W21-${m.numero}-${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`;
     await q('INSERT INTO paiements(reference,membre_id,montant_usd) VALUES($1,$2,$3) RETURNING id', [reference, m.id, montant]);
     try {
-      const s = await cashpayCheckout({ amount: montant, currency: 'USD', reference, description: 'Recharge du portefeuille — Les 21 Défis',
+      const s = await cashpayCheckout({ amount: montant, currency: 'USD', reference, description: 'Recharge du portefeuille — CDD',
         customer: { name: `${m.prenom} ${m.nom}`, email: m.email }, redirectUrl: `${SITE_URL}/espace.html?paiement=${encodeURIComponent(reference)}`, webhookUrl: `${SITE_URL}/api/webhooks/cashpay`, paymentMethods: 'Card,MobileMoney' });
       await q('UPDATE paiements SET cashpay_session=$1, url_paiement=$2 WHERE reference=$3 RETURNING id', [s.sessionId || '', s.redirectUrl, reference]);
       send(res, 200, { redirectUrl: s.redirectUrl, reference });
@@ -785,7 +785,7 @@ http.createServer(async (req, res) => {
     else await h(req, res, data, url, ip, raw);
   } catch (e) { console.error(e); if (!res.headersSent) fail(res, 500, e.message === 'Requête trop volumineuse.' ? e.message : 'Erreur serveur'); }
 }).listen(PORT, '127.0.0.1', async () => {
-  console.log('21 Défis API sur 127.0.0.1:' + PORT);
+  console.log('CDD API sur 127.0.0.1:' + PORT);
   await q(`UPDATE campagne_envois SET statut='attente' WHERE statut='envoi' AND sms_requete IS NULL AND nouvel_essai<=now() RETURNING id`).catch(e => console.error('Base de données :', e.message));
   setInterval(worker, WORKER_MS);
 });

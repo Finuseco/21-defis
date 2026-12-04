@@ -1,4 +1,4 @@
-/* 21 Défis — Design system (repris du style CashPay All : bleu nuit + violet) */
+/* CDD — Design system (repris du style CashPay All : bleu nuit + violet) */
 :root{--navy:#0b1a52;--navy-2:#13297a;--navy-3:#1f3a9c;--accent:#ce1126;--accent-2:#f7d618;--blue:#1f3a9c;--bg:#fff;--bg-soft:#f4f6fc;--text:#1c2547;--muted:#4f5b86;--border:#dde2f2;--radius:20px;--shadow:0 18px 40px rgba(11,26,82,.08);--ease:cubic-bezier(.2,.7,.2,1)}
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:90px}
