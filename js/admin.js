@@ -119,7 +119,7 @@ function renderMembers(data) {
     return `<tr><td>${esc(m.numero)}</td><td>${esc([m.prenom,m.postnom,m.nom].filter(Boolean).join(' '))}</td>
       <td>${esc(m.email)}<br>${esc(m.telephone)}</td><td>${esc(m.province)}<br>${esc(m.region || m.ville)}</td>
       <td>${esc(pieces[m.piece_type])}<br>${esc(m.piece_masque)}<br>${removed ? '' : button('Voir la pièce', { piece: m.numero })}</td>
-      <td>${grade}</td><td>${esc(labels[m.statut] || m.statut)}</td><td><div class="admin-table-actions">${actions || '—'}</div></td></tr>`;
+      <td>${grade}</td><td>${esc(labels[m.statut] || m.statut)}</td><td><div class="admin-table-actions">${removed ? '' : `<a class="btn btn-outline sm" href="relais.html?mode=admin&amp;numero=${encodeURIComponent(m.numero)}">Mini-profil</a>`}${actions || '—'}</div></td></tr>`;
   }));
 }
 
@@ -139,7 +139,7 @@ const loaders = {
     articles = data;
     table('ta', ['Titre', 'Catégorie', 'Auteur', 'État', 'Actions'], data.map(a => `<tr><td>${esc(a.titre)}</td>
       <td>${esc(CAT[a.categorie])}</td><td>${esc(a.auteur || 'La rédaction')}</td><td>${a.publie ? 'Publié' : 'Brouillon'}</td>
-      <td><div class="admin-table-actions">${button('Modifier', { edit: a.id })}${button('Supprimer', { article: a.id })}</div></td></tr>`));
+      <td><div class="admin-table-actions">${account?.role === 'administrateur' || !a.publie ? button('Modifier', { edit: a.id }) + button('Supprimer', { article: a.id }) : '—'}</div></td></tr>`));
   }]
 };
 
@@ -169,6 +169,7 @@ async function openWorkspace(user) {
   $('admin-space').hidden = false;
   $('admin-account').textContent = `${user.nom} · ${labels[user.role]}`;
   $('admin-nav').hidden = user.role !== 'administrateur';
+  $('ap').closest('label').hidden = user.role !== 'administrateur';
   await load(user.role === 'administrateur' ? 'overview' : 'articles');
 }
 

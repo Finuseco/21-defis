@@ -465,3 +465,12 @@ ALTER TABLE notifications_adhesion DROP CONSTRAINT IF EXISTS notifications_adhes
 CREATE UNIQUE INDEX IF NOT EXISTS notification_adhesion_unique ON notifications_adhesion(membre_id,canal) WHERE nomination_id IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS notification_nomination_unique ON notifications_adhesion(nomination_id,canal) WHERE nomination_id IS NOT NULL;
 COMMIT;
+
+BEGIN;
+ALTER TABLE membres ADD COLUMN IF NOT EXISTS portrait_fichier TEXT;
+ALTER TABLE nominations_relais ADD COLUMN IF NOT EXISTS delegation_depute BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE nominations_relais ADD COLUMN IF NOT EXISTS delegation_par BIGINT REFERENCES comptes_admin(id);
+ALTER TABLE nominations_relais ADD COLUMN IF NOT EXISTS delegation_le TIMESTAMPTZ;
+ALTER TABLE candidatures ADD COLUMN IF NOT EXISTS examine_par_relais BIGINT REFERENCES nominations_relais(id);
+CREATE INDEX IF NOT EXISTS candidatures_examine_relais_idx ON candidatures(examine_par_relais);
+COMMIT;

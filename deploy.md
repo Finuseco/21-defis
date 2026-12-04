@@ -64,7 +64,7 @@ fi
 unset defis_admin_password defis_admin_hash
 ```
 
-Renseignez l’adresse réelle avant d’exécuter la requête et ouvrez `/admin.html` sur le domaine correspondant à `SITE_URL`. Utilisez `-v role=redacteur` pour créer un compte qui peut rédiger et publier ses propres articles. Pour révoquer l’accès d’un compte interne, passez `actif` à `FALSE` dans `comptes_admin`. L’ancien code partagé est remplacé par ces comptes individuels.
+Renseignez l’adresse réelle avant d’exécuter la requête et ouvrez `/admin.html` sur le domaine correspondant à `SITE_URL`. Utilisez `-v role=redacteur` pour créer un compte qui peut préparer ses propres brouillons. Seul l’administrateur général peut publier, modifier ou retirer un article publié. Pour révoquer l’accès d’un compte interne, passez `actif` à `FALSE` dans `comptes_admin`. L’ancien code partagé est remplacé par ces comptes individuels.
 
 La suspension et le blocage coupent l’accès immédiatement et mettent les campagnes en attente. Rétablir le compte réapplique son état d’adhésion précédent. La suppression retire définitivement l’accès et le profil public depuis l’interface, ferme les campagnes et conserve les données nécessaires à l’historique financier et aux contrôles de doublon. Des messages déjà transmis au fournisseur peuvent encore être distribués.
 
@@ -97,3 +97,10 @@ Appliquez le schéma puis, depuis **Administration → Relais et nominations**, 
 - L’ambassadeur dispose d’un ID et d’un lien d’adhésion dans **Mon espace membre → Mon réseau**. Il peut accompagner une inscription avec ce formulaire. Le futur membre renseigne ses données et accepte lui-même les engagements. Un membre validé déjà affilié peut transmettre son propre lien de parrainage, qui conserve l’ID de la branche.
 - Un ancien membre sans branche, ou dont la branche a été clôturée, peut entrer un ID actif dans **Mon réseau**. L’ancien ID cesse d’accepter les inscriptions quand sa nomination est remplacée.
 - Les SMS et e-mails de nomination passent par les fournisseurs déjà configurés. Chaque nomination conserve sa date, son auteur, sa zone et son état.
+
+
+## 10. Profils et délégation de promotion
+
+Appliquez `db/schema.sql` avant de redémarrer l’API. Le portrait est demandé lors des nouvelles adhésions. Les anciens membres peuvent l’ajouter depuis **Mon profil**. Le fichier est stocké dans `DATA_DIR/photos`. Les mini-profils de direction affichent les contacts déjà renseignés. Le portrait peut servir au profil public après une promotion vers un grade public. Le numéro et l’e-mail restent limités à l’espace personnel et à l’administration.
+
+Depuis **Administration → Relais et nominations**, cliquez sur une province ou un nom pour ouvrir sa fiche, puis descendez jusqu’aux ambassadeurs et affiliés. L’évolution affiche les six derniers mois. Dans la fiche d’un ambassadeur, la direction générale peut accorder ou retirer la délégation de promotion. Une fois délégué, l’ambassadeur peut approuver la candidature signée d’un membre validé de sa branche et de sa province. La promotion, le badge et le journal sont mis à jour dans la même transaction.

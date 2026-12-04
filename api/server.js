@@ -125,11 +125,26 @@ const isDepute = m => m && m.statut === 'valide' && m.grade !== 'membre';
 const fail = (res, code, error, extra = {}) => send(res, code, { error, ...extra });
 const administration = createAdministration({ q, q1, send, fail, clean, sha, checkPw, limited, cookies, provinces: PROVINCES, siteUrl: SITE_URL });
 const relais = createRelais({ q, q1, user, send, fail, clean, provinces: PROVINCES });
+function photoPrivee(res, name) {
+  if (!name || !/^[a-f0-9]+\.(jpg|png|webp)$/.test(name)) return fail(res,404,'Photo introuvable.');
+  const file = path.join(DATA_DIR,'photos',name);
+  const ext = path.extname(file);
+  const stream = fs.createReadStream(file);
+  stream.once('error', () => {
+    if (!res.headersSent) fail(res,404,'Photo introuvable.');
+    else res.destroy();
+  });
+  stream.once('open', () => {
+    res.writeHead(200, {'Content-Type':{'.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp'}[ext],
+      'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
+    stream.pipe(res);
+  });
+}
 const editorialRoutes = new Set(['GET /api/admin/articles', 'POST /api/admin/article', 'POST /api/admin/article/supprimer']);
 const adminSessionRoutes = new Set(['GET /api/admin/session', 'POST /api/admin/deconnexion']);
 const adminActions = {
   'membre': 'Adhésion', 'compte': 'État du compte', 'grade': 'Grade', 'candidature': 'Candidature',
-  'relais/nommer': 'Nomination d’un responsable',
+  'relais/nommer': 'Nomination d’un responsable', 'relais/delegation': 'Délégation de promotion',
   'portefeuille/ajuster': 'Ajustement de portefeuille', 'article': 'Enregistrement d’article',
   'article/supprimer': 'Suppression d’article', 'suggestion': 'Traitement de suggestion'
 };
@@ -144,7 +159,7 @@ async function transactionWrite(handler, req, res, data, url, ip, raw) {
       const action = adminActions[url.pathname.slice('/api/admin/'.length)];
       if (context.reply?.[0] < 400 && action && req.admin) {
         const target = clean(data.numero ?? data.id ?? context.reply[1].id ?? '', 32);
-        const detail = clean(data.action ?? data.statut ?? data.grade ?? '', 32);
+        const detail = clean(data.action ?? data.statut ?? data.grade ?? context.reply[1].action ?? '', 32);
         await q('INSERT INTO journal_admin(compte_id,acteur,action,cible) VALUES ($1,$2,$3,$4)', [
           req.admin.id, req.admin.nom, detail ? `${action} · ${detail}` : action, target
         ]);
@@ -163,7 +178,7 @@ async function transactionWrite(handler, req, res, data, url, ip, raw) {
 /* ---------------- Requêtes partagées ---------------- */
 const FOLLOWERS = `(SELECT count(*)::int FROM abonnements a JOIN membres s ON s.id=a.membre_id WHERE a.depute_id=m.id AND s.statut='valide')`;
 const PUBLIC_DEPUTE = `m.numero::text AS numero, m.prenom, m.nom, m.postnom, m.grade, m.code_parrainage AS code, d.province, d.type_mandat, d.secteur, d.profession, d.bio, d.slogan, d.couleur, d.couverture, d.reseaux,
-  CASE WHEN d.photo_fichier IS NOT NULL THEN '/api/photo?n=' || m.numero ELSE '' END AS photo, ${FOLLOWERS} AS abonnes,
+  CASE WHEN COALESCE(d.photo_fichier,m.portrait_fichier) IS NOT NULL THEN '/api/photo?n=' || m.numero ELSE '' END AS photo, ${FOLLOWERS} AS abonnes,
   EXISTS (SELECT 1 FROM candidatures c WHERE c.membre_id=m.id AND c.fonction=m.grade AND c.statut='retenue' AND c.verifie AND c.revoque_le IS NULL) AS certifie`;
 const deputeRow = r => r && { ...r, numero: +r.numero };
 async function stats(province) {
@@ -345,6 +360,37 @@ const duplicateMsg = { membres_email_uniq: 'Cette adresse e-mail est déjà util
 const routes = {
   ...administration.routes,
   ...relais.routes,
+  'GET /api/admin/relais/photo': async (req,res,d,url) => {
+    const numero = url.searchParams.get('numero') || '';
+    if (!/^\d{1,18}$/.test(numero)) return fail(res,400,'Numéro invalide.');
+    const m = await q1(`SELECT COALESCE(d.photo_fichier,m.portrait_fichier) AS photo
+      FROM membres m LEFT JOIN deputes d ON d.membre_id=m.id WHERE m.numero=$1 AND m.statut<>'supprime'`,[numero]);
+    photoPrivee(res,m?.photo);
+  },
+  'GET /api/moi/portrait': async (req,res) => {
+    const m = await user(req);
+    if (!m) return fail(res,401,'Connexion requise.');
+    photoPrivee(res,m.portrait_fichier);
+  },
+  'POST /api/moi/portrait': async (req,res,d) => {
+    const m = await user(req);
+    if (!m) return fail(res,401,'Connexion requise.');
+    const photo = decodeFile(d.photo,2*1048576,false);
+    if (photo.error) return fail(res,400,photo.error);
+    const nom = crypto.randomBytes(20).toString('hex') + '.' + photo.ext;
+    const fichier = path.join(DATA_DIR,'photos',nom);
+    fs.writeFileSync(fichier,photo.buf,{mode:0o600});
+    try {
+      await transactionWrite(async () => {
+        const old = await q1('SELECT portrait_fichier FROM membres WHERE id=$1 FOR UPDATE',[m.id]);
+        await q('UPDATE membres SET portrait_fichier=$1 WHERE id=$2',[nom,m.id]);
+        send(res,200,{photo:'/api/moi/portrait'});
+        m.anciennePhoto = old?.portrait_fichier;
+      },req,res,d,new URL('/api/moi/portrait','http://localhost'));
+    } catch (error) { fs.rmSync(fichier,{force:true}); throw error; }
+    if (/^[a-f0-9]+\.(jpg|png|webp)$/.test(m.anciennePhoto ?? ''))
+      fs.promises.rm(path.join(DATA_DIR,'photos',m.anciennePhoto),{force:true}).catch(() => {});
+  },
   'GET /api/adhesion/branche': async (req,res,d,url) => {
     const a = await relais.branch(url.searchParams.get('amb'), url.searchParams.get('r') || '');
     if (!a) return fail(res,404,'ID d’ambassadeur ou lien de parrainage invalide.');
@@ -367,7 +413,7 @@ const routes = {
     delete r._id; send(res, 200, { ...deputeRow(r), suivi, connecte: !!me });
   },
   'GET /api/photo': async (req, res, d, url) => {
-    const r = await q1(`SELECT d.photo_fichier FROM deputes d JOIN membres m ON m.id=d.membre_id WHERE m.numero=$1 AND m.statut='valide' AND d.photo_fichier IS NOT NULL`, [+url.searchParams.get('n') || 0]);
+    const r = await q1(`SELECT COALESCE(d.photo_fichier,m.portrait_fichier) AS photo_fichier FROM deputes d JOIN membres m ON m.id=d.membre_id WHERE m.numero=$1 AND m.statut='valide' AND m.grade<>'membre' AND COALESCE(d.photo_fichier,m.portrait_fichier) IS NOT NULL`, [+url.searchParams.get('n') || 0]);
     if (!r || !/^[\w.-]+$/.test(r.photo_fichier)) { res.writeHead(404); return res.end(); }
     const f = path.join(DATA_DIR, 'photos', r.photo_fichier), ext = path.extname(f).slice(1);
     if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
@@ -423,6 +469,10 @@ const routes = {
     const motifs = await q('SELECT code FROM motifs_adhesion WHERE code=ANY($1::text[])', [d.motifs]);
     if (motifs.length !== d.motifs.length) return fail(res, 400, 'Motif d’adhésion invalide.');
     if (!clean(d.ambassadeur,32)) return fail(res,400,'L’ID d’un ambassadeur est obligatoire.');
+    if (!d.portrait) return fail(res,400,'La photo de profil est requise.');
+    const portrait = decodeFile(d.portrait,2*1048576,false);
+    if (portrait.error) return fail(res,400,'Portrait : ' + portrait.error);
+    const portraitName = crypto.randomBytes(20).toString('hex') + '.' + portrait.ext;
     const file = decodeFile(d.piece_image, 5 * 1048576, true); if (file.error) return fail(res, 400, 'Capture de la pièce d’identité : ' + file.error);
     const pieceHash = hmac('piece:' + m.piece);
     const dup = await q1(`SELECT (lower(email)=$1) AS e, (telephone=$2) AS t, (piece_hash=$3) AS p FROM membres WHERE lower(email)=$1 OR telephone=$2 OR piece_hash=$3 LIMIT 1`, [m.email, m.telephone, pieceHash]);
@@ -437,9 +487,10 @@ const routes = {
           WHERE m.numero=$1 AND m.grade='candidat' AND m.statut='valide' FOR SHARE OF m`, [PATRICK_NUMERO]);
         if (!president) return fail(res, 503, 'Le profil présidentiel doit être configuré avant l’ouverture des adhésions.');
         fs.writeFileSync(fpath, file.buf, { mode: 0o600 });
-        const r = await q1(`INSERT INTO membres(prenom,nom,postnom,date_naissance,email,telephone,pays,province,region,ville,piece_type,piece_hash,piece_chiffre,piece_masque,piece_fichier,type,message,mot_de_passe,accepte_messages)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id, numero::text AS numero`,
-          [m.prenom, m.nom, m.postnom, dn, m.email, m.telephone, m.pays, m.province, m.region, m.ville, m.piece_type, pieceHash, encrypt(m.piece), '••••' + m.piece.slice(-4), fname, m.type, m.message, motDePasse, !!d.accepte_messages]);
+        fs.writeFileSync(path.join(DATA_DIR,'photos',portraitName),portrait.buf,{mode:0o600});
+        const r = await q1(`INSERT INTO membres(prenom,nom,postnom,date_naissance,email,telephone,pays,province,region,ville,piece_type,piece_hash,piece_chiffre,piece_masque,piece_fichier,type,message,mot_de_passe,accepte_messages,portrait_fichier)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id, numero::text AS numero`,
+          [m.prenom, m.nom, m.postnom, dn, m.email, m.telephone, m.pays, m.province, m.region, m.ville, m.piece_type, pieceHash, encrypt(m.piece), '••••' + m.piece.slice(-4), fname, m.type, m.message, motDePasse, !!d.accepte_messages,portraitName]);
         await q('INSERT INTO affiliations_relais(membre_id,nomination_id,parrain_id) VALUES($1,$2,$3)', [r.id,branche.id,branche.parrain || null]);
         await q('INSERT INTO engagements_adhesion(membre_id,profil_president_id,version,texte) VALUES($1,$2,$3,$4)', [r.id,president.id,SERMENT_VERSION,SERMENT_ADHESION]);
         await q('INSERT INTO reponses_adhesion(membre_id,motif_code) SELECT $1,unnest($2::text[])', [r.id,d.motifs]);
@@ -454,6 +505,7 @@ const routes = {
       }, req, res, d, url, ip);
     } catch (e) {
       fs.rmSync(fpath, { force: true });
+      fs.rmSync(path.join(DATA_DIR,'photos',portraitName),{force:true});
       if (e.code === '23505') { const k = Object.keys(duplicateMsg).find(x => String(e.constraint || e.detail || e.message).includes(x)); return fail(res, 409, duplicateMsg[k] || 'Une adhésion existe déjà avec ces informations.'); }
       throw e;
     }
@@ -473,7 +525,7 @@ const routes = {
     const suivis = (await q(`SELECT ${PUBLIC_DEPUTE} FROM abonnements a JOIN membres m ON m.id=a.depute_id JOIN deputes d ON d.membre_id=m.id WHERE a.membre_id=$1 AND m.statut='valide'`, [m.id])).map(deputeRow);
     const candidature = await q1('SELECT province, secteur, type_mandat, fonction, statut, verifie, cree_le FROM candidatures WHERE membre_id=$1 ORDER BY id DESC LIMIT 1', [m.id]);
     const dp = m.province ? (await q(`SELECT ${PUBLIC_DEPUTE} FROM membres m JOIN deputes d ON d.membre_id=m.id WHERE m.statut='valide' AND m.grade<>'membre' AND d.province=$1`, [m.province])).map(deputeRow) : [];
-    send(res, 200, { membre: moiOut(m), suivis, candidature, stats: await stats(), ma_province: m.province ? await stats(m.province) : null, deputes_province: dp,
+    send(res, 200, { membre: { ...moiOut(m), photo: m.portrait_fichier ? '/api/moi/portrait' : '' }, suivis, candidature, stats: await stats(), ma_province: m.province ? await stats(m.province) : null, deputes_province: dp,
       abonnes: m.grade !== 'membre' ? (await q1(`SELECT count(*)::int n FROM abonnements a JOIN membres s ON s.id=a.membre_id WHERE a.depute_id=$1 AND s.statut='valide'`, [m.id])).n : null });
   },
   'GET /api/defis': async (req, res) => {
@@ -531,7 +583,7 @@ const routes = {
       q(`SELECT reference, montant_usd::float8 AS montant_usd, statut, cree_le FROM paiements WHERE membre_id=$1 ORDER BY id DESC LIMIT 10`, [m.id]),
       q('SELECT cle, valeur FROM parametres')
     ]);
-    send(res, 200, { membre: moiOut(m), profil, portefeuille: wallet || { solde_usd: 0, credits_sms: 0, credits_email: 0 }, evolution: evo, abonnes: total, reseau, contacts, campagnes: camps, mouvements: mvts, paiements: pays,
+    send(res, 200, { membre: { ...moiOut(m), photo: m.portrait_fichier ? '/api/moi/portrait' : '' }, profil, portefeuille: wallet || { solde_usd: 0, credits_sms: 0, credits_email: 0 }, evolution: evo, abonnes: total, reseau, contacts, campagnes: camps, mouvements: mvts, paiements: pays,
       prix: Object.fromEntries(prix.map(x => [x.cle, +x.valeur])), lien_adhesion: `${SITE_URL}/adhesion.html?d=${m.code_parrainage}`, lien_profil: `${SITE_URL}/depute.html?c=${m.code_parrainage}`,
       envoi: { sms: smsConfigured(), email: emailConfigured(), paiement: !!CASHPAY_API_KEY } });
   },
@@ -769,17 +821,22 @@ const routes = {
     FROM articles WHERE $1::boolean OR auteur_id=$2 ORDER BY id DESC LIMIT 500`, [req.admin.role === 'administrateur', req.admin.id])),
   'POST /api/admin/article': async (req, res, d) => {
     const a = { titre: clean(d.titre, 200), categorie: CATEGORIES.includes(d.categorie) ? d.categorie : 'actualite', resume: clean(d.resume, 400), contenu: clean(d.contenu, 40000), image: clean(d.image, 300), publie: !!d.publie };
+    if (req.admin.role !== 'administrateur') {
+      if (a.publie) return fail(res,403,'Seul l’administrateur général peut publier.');
+      if (d.id && await q1('SELECT 1 FROM articles WHERE id=$1 AND publie',[+d.id]))
+        return fail(res,403,'Seul l’administrateur général peut modifier un article publié.');
+    }
     if (!a.titre || !a.contenu) return fail(res, 400, 'Titre et contenu requis.');
     if (!okImage(a.image)) return fail(res, 400, 'Image : lien https:// ou public/images/…');
     let id = d.id;
-    if (id) { if (!await q1(`UPDATE articles SET titre=$1,categorie=$2,resume=$3,contenu=$4,image=$5,publie=$6,publie_le=CASE WHEN $6 THEN COALESCE(publie_le, now()) ELSE publie_le END WHERE id=$7 AND ($8::boolean OR auteur_id=$9) RETURNING id`, [a.titre, a.categorie, a.resume, a.contenu, a.image, a.publie, +d.id, req.admin.role === 'administrateur', req.admin.id])) return fail(res, 404, 'Introuvable'); }
+    if (id) { if (!await q1(`UPDATE articles SET titre=$1,categorie=$2,resume=$3,contenu=$4,image=$5,publie=$6,publie_le=CASE WHEN $6 THEN COALESCE(publie_le, now()) ELSE publie_le END WHERE id=$7 AND ($8::boolean OR (auteur_id=$9 AND NOT publie)) RETURNING id`, [a.titre, a.categorie, a.resume, a.contenu, a.image, a.publie, +d.id, req.admin.role === 'administrateur', req.admin.id])) return fail(res, 404, 'Introuvable'); }
     else id = (await q1(`INSERT INTO articles(titre,categorie,resume,contenu,image,publie,publie_le,auteur,auteur_id)
       VALUES($1,$2,$3,$4,$5,$6,CASE WHEN $6 THEN now() ELSE NULL END,$7,$8) RETURNING id`,
       [a.titre, a.categorie, a.resume, a.contenu, a.image, a.publie, req.admin.nom, req.admin.id])).id;
     send(res, 200, { ok: true, id });
   },
   'POST /api/admin/article/supprimer': async (req, res, d) => {
-    if (!await q1('DELETE FROM articles WHERE id=$1 AND ($2::boolean OR auteur_id=$3) RETURNING id',
+    if (!await q1('DELETE FROM articles WHERE id=$1 AND ($2::boolean OR (auteur_id=$3 AND NOT publie)) RETURNING id',
       [+d.id, req.admin.role === 'administrateur', req.admin.id])) return fail(res, 404, 'Article introuvable.');
     send(res, 200, { ok: true });
   }
@@ -791,7 +848,7 @@ http.createServer(async (req, res) => {
     const h = routes[key];
     if (!h) return fail(res, 404, 'Introuvable');
     const adminRequest = url.pathname.startsWith('/api/admin/');
-    if (adminRequest || url.pathname.startsWith('/api/relais/') || url.pathname === '/api/profil/suggestion') {
+    if (adminRequest || url.pathname.startsWith('/api/relais/') || ['/api/profil/suggestion','/api/moi/portrait'].includes(url.pathname)) {
       if (req.method === 'POST' && (req.headers['sec-fetch-site'] === 'cross-site' ||
           (req.headers.origin && req.headers.origin !== new URL(SITE_URL).origin))) return fail(res, 403, 'Origine non autorisée.');
     }
@@ -805,10 +862,10 @@ http.createServer(async (req, res) => {
     if (req.method === 'POST') {
       if (!(req.headers['content-type'] || '').startsWith('application/json')) return fail(res, 415, 'JSON requis');
       if (limited('post:' + ip, 120)) return fail(res, 429, 'Trop de requêtes, réessayez dans une minute.');
-      raw = await readBody(req, url.pathname === '/api/adhesion' ? 9 * 1048576 : url.pathname === '/api/depute/photo' ? 3 * 1048576 : 400000);
+      raw = await readBody(req, url.pathname === '/api/adhesion' ? 11 * 1048576 : ['/api/depute/photo','/api/moi/portrait'].includes(url.pathname) ? 3 * 1048576 : 400000);
       try { data = JSON.parse(raw || '{}'); if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(); } catch { return fail(res, 400, 'JSON invalide'); }
     }
-    if ((adminRequest && req.method === 'POST') || ['POST /api/candidature','POST /api/relais/nommer','POST /api/relais/affiliation'].includes(key)) await transactionWrite(h, req, res, data, url, ip, raw);
+    if ((adminRequest && req.method === 'POST') || ['POST /api/candidature','POST /api/relais/nommer','POST /api/relais/affiliation','POST /api/relais/promouvoir'].includes(key)) await transactionWrite(h, req, res, data, url, ip, raw);
     else await h(req, res, data, url, ip, raw);
   } catch (e) { console.error(e); if (!res.headersSent) fail(res, 500, e.message === 'Requête trop volumineuse.' ? e.message : 'Erreur serveur'); }
 }).listen(PORT, '127.0.0.1', async () => {

@@ -14,3 +14,15 @@
 .admin-table-actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 180px; }
 .admin-section .t td.admin-suggestion-text { white-space: pre-wrap; min-width: 260px; max-width: 600px; }
 @media (max-width: 850px) { .admin-grid { grid-template-columns: 1fr; gap: 0; } }
+
+.relay-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; margin-block: 22px; }
+.relay-detail .panel { min-width: 0; margin: 0; }
+.relay-profile { display: flex; gap: 24px; flex-wrap: wrap; align-items: center; }
+.relay-profile img { width: 132px; height: 132px; border-radius: 16px; object-fit: cover; }
+.relay-profile-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 12px; margin-top: 20px; }
+.relay-profile-meta div { min-width: 0; background: var(--bg-soft); padding: 10px 12px; border-radius: 10px; overflow-wrap: anywhere; }
+.relay-profile-meta dt { color: var(--muted); font-size: .85rem; }
+.relay-profile-meta dd { margin: 0; font-weight: 650; }
+.relay-detail a:not(.btn), #bilan-list a, #relais-list a { color: var(--blue); text-decoration: underline; font-weight: 650; }
+.relay-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+#bilan-list th, #relais-list th, .relay-detail th { white-space: nowrap; }

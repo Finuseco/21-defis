@@ -49,6 +49,8 @@ form.addEventListener('submit',async e=>{
   e.preventDefault();st.style.color='#b3261e';
   if(!form.checkValidity()){st.textContent='Merci de remplir tous les champs obligatoires et de cocher les cases requises.';return;}
   const f=fi.files[0];if(!f){st.textContent='Ajoutez la photo ou le scan de votre pièce d’identité.';return;}
+  const portrait = document.getElementById('portrait').files[0];
+  if(!portrait || portrait.size>2*1048576){st.textContent='Ajoutez un portrait de 2 Mo maximum.';return;}
   if(f.size>5*1048576){st.textContent='La pièce dépasse 5 Mo.';return;}
   if (!options?.president) return;
   const fields = new FormData(form);
@@ -61,7 +63,7 @@ form.addEventListener('submit',async e=>{
   d.serment_version = options.version;delete d.undefined;d.charte=!!d.charte;d.rgpd=!!d.rgpd;d.accepte_messages=!!d.accepte_messages;if(ref)d.d=ref;
   const btn=form.querySelector('button[type=submit]');btn.disabled=true;st.style.color='#1f3a9c';st.textContent='Envoi en cours…';
   try{
-    d.piece_image=await toDataUrl(f);
+    [d.piece_image,d.portrait]=await Promise.all([toDataUrl(f),toDataUrl(portrait)]);
     const j=await api('/api/adhesion',d);
     form.style.display='none';document.getElementById('done').style.display='block';document.getElementById('done-num').textContent=j.numero;
   }catch(err){st.style.color='#b3261e';st.textContent=err.message;btn.disabled=false;}

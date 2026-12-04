@@ -2,7 +2,10 @@ const $=id=>document.getElementById(id);
 const dep=(d,suivi)=>`<div class="dep"><div class="av" style="${d.photo?`background-image:url('${esc(d.photo)}')`:''}">${d.photo?'':esc((d.prenom[0]||'')+(d.nom[0]||''))}</div><div class="grow"><h3>${esc(d.prenom)} ${esc(d.nom)}</h3><small>${GRADE[d.grade]||''} · ${esc(d.province||'')} · <span data-ab="${d.numero}">${d.abonnes}</span> abonné(s)</small></div><button class="btn ${suivi?'btn-outline':'btn-red'} sm" data-s="${d.numero}" data-on="${suivi?1:0}">${suivi?'Abonné':'Suivre'}</button></div>`;
 async function init(){
  let d;try{d=await api('/api/moi')}catch(e){if(e.status===401){location.href='connexion.html';return}$('err').textContent=e.message;return}
- const m=d.membre;$('app').style.display='block';$('consent').checked=!!m.accepte_messages;
+ const m=d.membre;
+ $('mon-contact').textContent = m.telephone ? `Téléphone · +${m.telephone}` : '';
+ if (m.photo) { $('mon-portrait').src=m.photo; $('mon-portrait').hidden=false; }
+ $('app').style.display='block';$('consent').checked=!!m.accepte_messages;
  $('c-num').textContent=m.numero;$('c-name').textContent=m.prenom+' '+m.nom;
  $('c-meta').textContent=GRADE[m.grade]+(m.province?' · '+m.province:'');
  const st=$('c-st');st.textContent=m.statut==='valide'?'Membre validé':m.statut==='refuse'?'Adhésion refusée':'En attente de validation';st.className='mc-status'+(m.statut==='valide'?' ok':'');
@@ -44,3 +47,27 @@ document.addEventListener('click',async e=>{
 $('out').onclick=async()=>{await api('/api/logout',{});location.href='index.html'};
 $('consent').onchange=async()=>{try{await api('/api/moi/consentement',{accepte_messages:$('consent').checked})}catch(e){alert(e.message)}};
 init();
+
+
+$('modifier-portrait').addEventListener('submit', async event => {
+ event.preventDefault();
+ const file = $('nouveau-portrait').files[0];
+ const status = $('portrait-status');
+ if (!file || file.size>2*1048576) { status.textContent='Choisissez une photo de 2 Mo maximum.'; return; }
+ const button = event.submitter;
+ button.disabled = true;
+ try {
+  const photo = await new Promise((resolve,reject) => {
+   const reader = new FileReader();
+   reader.onload = () => resolve(reader.result);
+   reader.onerror = reject;
+   reader.readAsDataURL(file);
+  });
+  const result = await api('/api/moi/portrait',{photo});
+  $('mon-portrait').src = result.photo + '?v=' + Date.now();
+  $('mon-portrait').hidden = false;
+  $('nouveau-portrait').value = '';
+  status.textContent = 'Photo enregistrée.';
+ } catch(error) { status.textContent = error.message || 'La photo ne peut pas être lue.'; }
+ finally { button.disabled = false; }
+});

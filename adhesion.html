@@ -21,6 +21,9 @@
  <div class="field"><label for="region">Région / territoire / commune</label><input id="region" name="region" required></div></div>
  <div class="row"><div class="field"><label for="ville" data-i18n="a.ci">Ville</label><input id="ville" name="ville" autocomplete="address-level2"></div>
  <div class="field"><label for="pays" data-i18n="a.co">Pays de résidence</label><input id="pays" name="pays" value="RD Congo" autocomplete="country-name"></div></div>
+ <div class="field"><label for="portrait">Portrait de profil <small>(JPG, PNG ou WEBP, 2 Mo max.)</small></label>
+ <input id="portrait" type="file" accept="image/jpeg,image/png,image/webp" required>
+ <small class="hint">Visible dans votre espace et par l’administration. Ce portrait peut accompagner votre profil si vous devenez député.</small></div>
  <fieldset class="idbox"><legend><i class="fa-solid fa-id-card"></i> Pièce d'identité <small>— une personne ne peut adhérer qu'une seule fois</small></legend>
  <div class="row"><div class="field"><label for="pt">Type de pièce</label><select id="pt" name="piece_type" required><option value="carte_electeur">Carte d'électeur</option><option value="carte_identite">Carte d'identité</option><option value="passeport">Passeport</option><option value="permis">Permis de conduire</option></select></div>
  <div class="field"><label for="pn">Numéro de la pièce</label><input id="pn" name="piece_numero" required autocomplete="off"></div></div>
@@ -47,5 +50,5 @@
 <script src="js/i18n.js"></script>
 <script src="js/layout.js?v=17"></script>
 <script src="js/api.js"></script>
-<script src="js/provinces.js"></script><script src="js/adhesion.js?v=19"></script>
+<script src="js/provinces.js"></script><script src="js/adhesion.js?v=20"></script>
 </body></html>
