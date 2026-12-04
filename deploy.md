@@ -87,3 +87,13 @@ Un membre validé peut déposer une candidature de député. Un député validé
 - WhatsApp requiert un abonnement actif et un modèle approuvé pour le compte partenaire avant toute mise en service.
 
 [Documentation SMS](https://developer.cashpay-all.com/dev/api/sms) · [Authentification](https://developer.cashpay-all.com/dev/docs/authentication) · [Documentation WhatsApp](https://developer.cashpay-all.com/dev/api/whatsapp)
+
+## 9. Relais, nominations et affiliation
+
+Appliquez le schéma puis, depuis **Administration → Relais et nominations**, recherchez un membre validé pour nommer le président national et les responsables provinciaux. Le code d’affiliation est exigé côté serveur pour toute nouvelle adhésion. Nommez donc au moins un ambassadeur avant d’ouvrir les nouvelles inscriptions.
+
+- L’administrateur général nomme ou remplace tous les responsables. Le président national nomme ou remplace les présidents et vice-présidents provinciaux ainsi que les ambassadeurs. Le président provincial nomme ou remplace les ambassadeurs de sa province. Les vice-présidents consultent les relais de leur périmètre.
+- Chaque siège de président ou de vice-président a un seul titulaire à la fois. Les nominations sont distinctes des grades de député et de gouverneur. Un président provincial, même déjà gouverneur dans le système, reçoit ses droits provinciaux par nomination.
+- L’ambassadeur dispose d’un ID et d’un lien d’adhésion dans **Mon espace membre → Mon réseau**. Il peut accompagner une inscription avec ce formulaire. Le futur membre renseigne ses données et accepte lui-même les engagements. Un membre validé déjà affilié peut transmettre son propre lien de parrainage, qui conserve l’ID de la branche.
+- Un ancien membre sans branche, ou dont la branche a été clôturée, peut entrer un ID actif dans **Mon réseau**. L’ancien ID cesse d’accepter les inscriptions quand sa nomination est remplacée.
+- Les SMS et e-mails de nomination passent par les fournisseurs déjà configurés. Chaque nomination conserve sa date, son auteur, sa zone et son état.

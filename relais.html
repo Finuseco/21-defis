@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relais du CDD ASBL</title>
+<link rel="icon" type="image/png" href="public/images/favicon-cdd-asbl.png">
+<link rel="stylesheet" href="css/style.css?v=18">
+<link rel="stylesheet" href="css/admin.css">
+</head>
+<body data-page="admin">
+<script src="js/loader.js?v=16"></script>
+<header id="site-header"></header>
+<main class="section"><div class="container">
+<h1>Relais du CDD ASBL</h1>
+<p id="relais-status" role="status"></p>
+<p id="relais-connect" hidden><a class="btn btn-outline" href="connexion.html">Connexion membre</a> <a class="btn btn-outline" href="admin.html">Administration</a></p>
+<section id="relais-invitation" class="panel" hidden>
+<h2>Ma branche</h2>
+<p id="branche-details"></p>
+<div id="inviter" hidden>
+  <div class="field"><label for="invitation-link">Lien de parrainage</label><input id="invitation-link" readonly></div>
+  <button type="button" class="btn btn-outline sm" id="copy-invite">Copier le lien</button>
+  <a class="btn btn-outline sm" id="assist-invite" target="_blank" rel="noopener">Ouvrir le formulaire pour accompagner une adhésion</a>
+</div>
+<form id="ancien-membre" hidden>
+  <div class="field"><label for="code-branche">ID de l’ambassadeur</label><input id="code-branche" required maxlength="32"></div>
+  <button class="btn btn-outline sm">Rattacher mon compte à cette branche</button>
+</form>
+</section>
+<section class="panel" id="bilan-relais" hidden>
+<h2>Activité par province</h2>
+<div class="tablewrap admin-scroll"><table class="t" id="bilan-list"></table></div>
+</section>
+<section class="panel" id="responsables" hidden>
+<h2>Responsables du réseau</h2>
+<div id="relais-kpis" class="admin-totals"></div>
+<div class="tablewrap"><table class="t" id="relais-list"></table></div>
+</section>
+<section class="panel" id="affilies" hidden>
+<h2>Membres de ma branche</h2>
+<div class="tablewrap"><table class="t" id="affilies-list"></table></div>
+</section>
+<section class="panel" id="nomination" hidden>
+<h2>Nommer un responsable</h2>
+<form id="cherche-membre">
+  <div class="field"><label for="recherche">Nom complet ou numéro de membre</label><input id="recherche" required minlength="2" type="search"></div>
+  <button class="btn btn-outline sm">Rechercher</button>
+</form>
+<div id="resultats-membres"></div>
+<form class="form" id="nommer" hidden>
+  <p id="membre-choisi"></p>
+  <div class="field"><label for="fonction">Fonction</label><select name="fonction" id="fonction" required></select></div>
+  <div class="field" id="province-wrap"><label for="relais-province">Province</label><select id="relais-province" name="province"></select></div>
+  <div id="ambassade-info">
+    <div class="field"><label for="relais-territoire">Territoire ou ville</label><input id="relais-territoire" name="territoire" maxlength="120"></div>
+    <div class="field"><label for="relais-commune">Commune ou cité</label><input id="relais-commune" name="commune" maxlength="120"></div>
+    <div class="field"><label for="relais-titre">Titre affiché</label><select id="relais-titre" name="titre"><option>Ambassadeur</option><option>Ambassadrice</option></select></div>
+  </div>
+  <label class="check"><input type="checkbox" name="remplacer"> Confirmer le remplacement si la fonction est déjà occupée ou si ce membre occupe déjà une fonction</label>
+  <button class="btn btn-red">Enregistrer la nomination</button>
+</form>
+</section>
+</div></main>
+<footer id="site-footer"></footer>
+<script src="js/i18n.js"></script><script src="js/layout.js?v=17"></script><script src="js/api.js?v=15"></script><script src="js/relais.js"></script>
+</body></html>

@@ -6,6 +6,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const createAdministration = require('./administration');
+const createRelais = require('./relais');
 const { createSms, unSegment } = require('./sms');
 const { Pool } = require('pg');
 
@@ -123,10 +124,12 @@ async function user(req) {
 const isDepute = m => m && m.statut === 'valide' && m.grade !== 'membre';
 const fail = (res, code, error, extra = {}) => send(res, code, { error, ...extra });
 const administration = createAdministration({ q, q1, send, fail, clean, sha, checkPw, limited, cookies, provinces: PROVINCES, siteUrl: SITE_URL });
+const relais = createRelais({ q, q1, user, send, fail, clean, provinces: PROVINCES });
 const editorialRoutes = new Set(['GET /api/admin/articles', 'POST /api/admin/article', 'POST /api/admin/article/supprimer']);
 const adminSessionRoutes = new Set(['GET /api/admin/session', 'POST /api/admin/deconnexion']);
 const adminActions = {
   'membre': 'Adhésion', 'compte': 'État du compte', 'grade': 'Grade', 'candidature': 'Candidature',
+  'relais/nommer': 'Nomination d’un responsable',
   'portefeuille/ajuster': 'Ajustement de portefeuille', 'article': 'Enregistrement d’article',
   'article/supprimer': 'Suppression d’article', 'suggestion': 'Traitement de suggestion'
 };
@@ -252,15 +255,25 @@ async function sendWelcome(channel) {
   RETURNING n.*, m.numero::text, m.prenom,m.nom,m.telephone,m.email`, [channel]);
   if (!item) return;
   const nom = `${item.prenom} ${item.nom}`;
+  const nomination = item.nomination_id ? await q1('SELECT titre,province,territoire,commune,code,fin_le FROM nominations_relais WHERE id=$1', [item.nomination_id]) : null;
+  if (nomination?.fin_le && !item.requete) {
+    await q("UPDATE notifications_adhesion SET statut='echec', traite_le=now(), erreur='Nomination clôturée avant envoi' WHERE id=$1",[item.id]);
+    return;
+  }
+  const sujet = nomination ? 'Votre nomination au CDD ASBL' : 'Bienvenue au CDD ASBL';
+  const lieu = nomination && [nomination.commune,nomination.territoire,nomination.province].filter(Boolean).join(', ');
+  const message = nomination
+    ? `Bonjour ${nom}, vous êtes nommé au poste suivant : ${nomination.titre}${lieu ? ' · ' + lieu : ''}.${nomination.code ? ' Votre ID d’affiliation : ' + nomination.code + '.' : ''} — CDD ASBL`
+    : `Bonjour ${nom}, votre demande d’adhésion au CDD ASBL a été reçue. Votre numéro de membre est ${item.numero}.`;
   const key = `21defis-${SMS_NAMESPACE}-welcome-${item.id}`;
   try {
     let operation;
     if (channel === 'sms') {
-      const requete = item.requete || { key, body: sms.payload(item.telephone, `Bienvenue au CDD ASBL, ${nom}. Votre demande d'adhesion est recue. Membre n° ${item.numero}.`) };
+      const requete = item.requete || { key, body: sms.payload(item.telephone, message) };
       if (!item.requete) await q('UPDATE notifications_adhesion SET requete=$1 WHERE id=$2', [requete,item.id]);
       operation = await sms.send(requete.body,requete.key);
     } else {
-      operation = await sendMail(item.email, 'Bienvenue au CDD ASBL', `Bonjour ${nom},\n\nNous avons reçu votre adhésion. Votre numéro de membre est ${item.numero}.\nConsultez votre espace membre pour suivre votre dossier.\n\nCDD`,
+      operation = await sendMail(item.email, sujet, message,
         { transactionnel: true, messageId: `<${key}@${new URL(SITE_URL).hostname}>` });
     }
     await q("UPDATE notifications_adhesion SET statut='acceptee', operation=$1, traite_le=now(), erreur=NULL WHERE id=$2", [operation,item.id]);
@@ -331,6 +344,12 @@ const duplicateMsg = { membres_email_uniq: 'Cette adresse e-mail est déjà util
 
 const routes = {
   ...administration.routes,
+  ...relais.routes,
+  'GET /api/adhesion/branche': async (req,res,d,url) => {
+    const a = await relais.branch(url.searchParams.get('amb'), url.searchParams.get('r') || '');
+    if (!a) return fail(res,404,'ID d’ambassadeur ou lien de parrainage invalide.');
+    send(res,200,{titre:a.titre,province:a.province,territoire:a.territoire,commune:a.commune});
+  },
   /* ---------- Public ---------- */
   'GET /api/stats': async (req, res) => send(res, 200, await stats()),
   'GET /api/parametres': async (req, res) => { const r = await q('SELECT cle, valeur FROM parametres'); send(res, 200, Object.fromEntries(r.map(x => [x.cle, +x.valeur]))); },
@@ -403,6 +422,7 @@ const routes = {
       return fail(res, 400, 'Choisissez au moins un motif d’adhésion.');
     const motifs = await q('SELECT code FROM motifs_adhesion WHERE code=ANY($1::text[])', [d.motifs]);
     if (motifs.length !== d.motifs.length) return fail(res, 400, 'Motif d’adhésion invalide.');
+    if (!clean(d.ambassadeur,32)) return fail(res,400,'L’ID d’un ambassadeur est obligatoire.');
     const file = decodeFile(d.piece_image, 5 * 1048576, true); if (file.error) return fail(res, 400, 'Capture de la pièce d’identité : ' + file.error);
     const pieceHash = hmac('piece:' + m.piece);
     const dup = await q1(`SELECT (lower(email)=$1) AS e, (telephone=$2) AS t, (piece_hash=$3) AS p FROM membres WHERE lower(email)=$1 OR telephone=$2 OR piece_hash=$3 LIMIT 1`, [m.email, m.telephone, pieceHash]);
@@ -411,6 +431,8 @@ const routes = {
     const motDePasse = await hashPw(d.mot_de_passe);
     try {
       await transactionWrite(async () => {
+        const branche = await relais.branch(d.ambassadeur, d.parrain, true);
+        if (!branche) return fail(res,400,'ID d’ambassadeur ou lien de parrainage invalide.');
         const president = PATRICK_NUMERO && await q1(`SELECT m.id FROM membres m JOIN deputes p ON p.membre_id=m.id
           WHERE m.numero=$1 AND m.grade='candidat' AND m.statut='valide' FOR SHARE OF m`, [PATRICK_NUMERO]);
         if (!president) return fail(res, 503, 'Le profil présidentiel doit être configuré avant l’ouverture des adhésions.');
@@ -418,6 +440,7 @@ const routes = {
         const r = await q1(`INSERT INTO membres(prenom,nom,postnom,date_naissance,email,telephone,pays,province,region,ville,piece_type,piece_hash,piece_chiffre,piece_masque,piece_fichier,type,message,mot_de_passe,accepte_messages)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id, numero::text AS numero`,
           [m.prenom, m.nom, m.postnom, dn, m.email, m.telephone, m.pays, m.province, m.region, m.ville, m.piece_type, pieceHash, encrypt(m.piece), '••••' + m.piece.slice(-4), fname, m.type, m.message, motDePasse, !!d.accepte_messages]);
+        await q('INSERT INTO affiliations_relais(membre_id,nomination_id,parrain_id) VALUES($1,$2,$3)', [r.id,branche.id,branche.parrain || null]);
         await q('INSERT INTO engagements_adhesion(membre_id,profil_president_id,version,texte) VALUES($1,$2,$3,$4)', [r.id,president.id,SERMENT_VERSION,SERMENT_ADHESION]);
         await q('INSERT INTO reponses_adhesion(membre_id,motif_code) SELECT $1,unnest($2::text[])', [r.id,d.motifs]);
         await q("INSERT INTO abonnements(membre_id,depute_id,source) VALUES($1,$2,'adhesion_president')", [r.id,president.id]);
@@ -664,7 +687,11 @@ const routes = {
       concat_ws(' ',p.prenom,p.nom) AS president,
       ARRAY(SELECT mo.libelle FROM reponses_adhesion r JOIN motifs_adhesion mo ON mo.code=r.motif_code
         WHERE r.membre_id=m.id ORDER BY mo.ordre) AS motifs,
-      (SELECT jsonb_object_agg(n.canal,n.statut) FROM notifications_adhesion n WHERE n.membre_id=m.id) AS notifications
+      (SELECT jsonb_object_agg(n.canal,n.statut) FROM notifications_adhesion n WHERE n.membre_id=m.id AND n.nomination_id IS NULL) AS notifications,
+      (SELECT jsonb_build_object('code',n.code,'titre',n.titre,'territoire',n.territoire,'commune',n.commune,'province',n.province,
+         'ambassadeur',b.numero::text,'parrain',r.numero::text,'active',n.fin_le IS NULL)
+       FROM affiliations_relais f JOIN nominations_relais n ON n.id=f.nomination_id JOIN membres b ON b.id=n.membre_id
+       LEFT JOIN membres r ON r.id=f.parrain_id WHERE f.membre_id=m.id) AS affiliation
       FROM membres m LEFT JOIN engagements_adhesion e ON e.membre_id=m.id
       LEFT JOIN membres p ON p.id=e.profil_president_id WHERE m.numero=$1`, [numero]);
     if (!membre) return fail(res, 404, 'Membre introuvable.');
@@ -764,7 +791,7 @@ http.createServer(async (req, res) => {
     const h = routes[key];
     if (!h) return fail(res, 404, 'Introuvable');
     const adminRequest = url.pathname.startsWith('/api/admin/');
-    if (adminRequest || url.pathname === '/api/profil/suggestion') {
+    if (adminRequest || url.pathname.startsWith('/api/relais/') || url.pathname === '/api/profil/suggestion') {
       if (req.method === 'POST' && (req.headers['sec-fetch-site'] === 'cross-site' ||
           (req.headers.origin && req.headers.origin !== new URL(SITE_URL).origin))) return fail(res, 403, 'Origine non autorisée.');
     }
@@ -781,7 +808,7 @@ http.createServer(async (req, res) => {
       raw = await readBody(req, url.pathname === '/api/adhesion' ? 9 * 1048576 : url.pathname === '/api/depute/photo' ? 3 * 1048576 : 400000);
       try { data = JSON.parse(raw || '{}'); if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(); } catch { return fail(res, 400, 'JSON invalide'); }
     }
-    if ((adminRequest && req.method === 'POST') || key === 'POST /api/candidature') await transactionWrite(h, req, res, data, url, ip, raw);
+    if ((adminRequest && req.method === 'POST') || ['POST /api/candidature','POST /api/relais/nommer','POST /api/relais/affiliation'].includes(key)) await transactionWrite(h, req, res, data, url, ip, raw);
     else await h(req, res, data, url, ip, raw);
   } catch (e) { console.error(e); if (!res.headersSent) fail(res, 500, e.message === 'Requête trop volumineuse.' ? e.message : 'Erreur serveur'); }
 }).listen(PORT, '127.0.0.1', async () => {

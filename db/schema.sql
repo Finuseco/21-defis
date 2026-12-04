@@ -425,3 +425,43 @@ CREATE TABLE IF NOT EXISTS notifications_adhesion (
 CREATE INDEX IF NOT EXISTS notifications_adhesion_file_idx ON notifications_adhesion(canal,nouvel_essai,id)
   WHERE statut IN ('attente','envoi');
 COMMIT;
+
+BEGIN;
+CREATE TABLE IF NOT EXISTS nominations_relais (
+  id BIGSERIAL PRIMARY KEY,
+  membre_id BIGINT NOT NULL REFERENCES membres(id),
+  fonction TEXT NOT NULL CHECK (fonction IN ('president_national','vice_national','president_provincial','vice_provincial','ambassadeur')),
+  province TEXT NOT NULL DEFAULT '',
+  territoire TEXT NOT NULL DEFAULT '',
+  commune TEXT NOT NULL DEFAULT '',
+  titre TEXT NOT NULL,
+  code TEXT UNIQUE,
+  nomme_par_admin BIGINT REFERENCES comptes_admin(id),
+  nomme_par_membre BIGINT REFERENCES membres(id),
+  nomme_le TIMESTAMPTZ NOT NULL DEFAULT now(),
+  fin_le TIMESTAMPTZ,
+  CHECK (num_nonnulls(nomme_par_admin,nomme_par_membre)=1),
+  CHECK ((fonction IN ('president_national','vice_national')) = (province='')),
+  CHECK ((fonction='ambassadeur') = (code IS NOT NULL)),
+  CHECK (fonction<>'ambassadeur' OR territoire<>'')
+);
+CREATE UNIQUE INDEX IF NOT EXISTS relais_membre_actif_unique ON nominations_relais(membre_id) WHERE fin_le IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS relais_siege_actif_unique ON nominations_relais(fonction,province)
+  WHERE fin_le IS NULL AND fonction<>'ambassadeur';
+CREATE INDEX IF NOT EXISTS relais_province_idx ON nominations_relais(province,fonction) WHERE fin_le IS NULL;
+
+CREATE TABLE IF NOT EXISTS affiliations_relais (
+  membre_id BIGINT PRIMARY KEY REFERENCES membres(id),
+  nomination_id BIGINT NOT NULL REFERENCES nominations_relais(id),
+  parrain_id BIGINT REFERENCES membres(id),
+  cree_le TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (membre_id IS DISTINCT FROM parrain_id)
+);
+CREATE INDEX IF NOT EXISTS affiliations_relais_branche_idx ON affiliations_relais(nomination_id,membre_id);
+CREATE INDEX IF NOT EXISTS affiliations_relais_parrain_idx ON affiliations_relais(parrain_id) WHERE parrain_id IS NOT NULL;
+
+ALTER TABLE notifications_adhesion ADD COLUMN IF NOT EXISTS nomination_id BIGINT REFERENCES nominations_relais(id);
+ALTER TABLE notifications_adhesion DROP CONSTRAINT IF EXISTS notifications_adhesion_membre_id_canal_key;
+CREATE UNIQUE INDEX IF NOT EXISTS notification_adhesion_unique ON notifications_adhesion(membre_id,canal) WHERE nomination_id IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS notification_nomination_unique ON notifications_adhesion(nomination_id,canal) WHERE nomination_id IS NOT NULL;
+COMMIT;

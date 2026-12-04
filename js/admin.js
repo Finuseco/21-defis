@@ -240,6 +240,13 @@ async function viewAdhesion(numero) {
       <blockquote>${esc(d.texte)}</blockquote><p>Profil suivi à l’adhésion : ${esc(d.president)}</p>
       <p><b>Motivations</b></p><ul>${d.motifs.map(m => `<li>${esc(m)}</li>`).join('')}</ul>` :
       '<p>Adhésion enregistrée avant la mise en place du serment et du questionnaire.</p>');
+  if (d.affiliation) {
+    const a = d.affiliation;
+    const branche = document.createElement('p');
+    branche.textContent = `Branche ${a.code} · ${[a.commune,a.territoire,a.province].filter(Boolean).join(', ')} · Ambassadeur n° ${a.ambassadeur}` +
+      (a.parrain ? ` · Parrain n° ${a.parrain}` : '') + (a.active ? '' : ' · Branche clôturée');
+    $('adhesion-details').append(branche);
+  }
   if (d.notifications) {
     const etats = { attente: 'en attente', envoi: 'en cours', acceptee: 'acceptée par le fournisseur', echec: 'en échec' };
     const notifications = document.createElement('p');

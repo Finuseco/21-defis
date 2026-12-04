@@ -2,6 +2,22 @@ const sel=document.getElementById('province');PROVINCES.forEach(p=>sel.insertAdj
 const form=document.getElementById('adhesion-form'),st=document.getElementById('form-status'),fi=document.getElementById('pf'),prev=document.getElementById('pprev');
 const ref=new URLSearchParams(location.search).get('d')||'';
 if(ref)api('/api/depute?c='+encodeURIComponent(ref)).then(p=>{const b=document.getElementById('parrain');b.style.display='block';b.innerHTML='<i class="fa-solid fa-user-check"></i> Vous rejoignez le mouvement sur l’invitation de <b>'+esc(p.prenom+' '+p.nom)+'</b>, député. Vous le suivrez automatiquement.';}).catch(()=>{});
+const invite = new URLSearchParams(location.search);
+const codeAmbassadeur = document.getElementById('ambassadeur');
+const brancheInfo = document.getElementById('branche-info');
+const codeParrain = invite.get('r') || '';
+codeAmbassadeur.value = invite.get('amb') || '';
+async function showBranch() {
+  const code = codeAmbassadeur.value.trim();
+  if (!code) return;
+  try {
+    const branche = await api('/api/adhesion/branche?' + new URLSearchParams({ amb:code, r:codeParrain }));
+    if (code === codeAmbassadeur.value.trim()) brancheInfo.textContent =
+      [branche.titre,branche.commune,branche.territoire,branche.province].filter(Boolean).join(' · ');
+  } catch (error) { if (code === codeAmbassadeur.value.trim()) brancheInfo.textContent = error.message; }
+}
+codeAmbassadeur.addEventListener('change', showBranch);
+showBranch();
 const submit = form.querySelector('button[type=submit]');
 let options;
 submit.disabled = true;
@@ -37,6 +53,7 @@ form.addEventListener('submit',async e=>{
   if (!options?.president) return;
   const fields = new FormData(form);
   const d = Object.fromEntries(fields);
+  d.parrain = codeParrain;
   d.motifs = fields.getAll('motifs');
   if (!d.motifs.length) { st.textContent = 'Choisissez au moins un motif d’adhésion.'; return; }
   d.serment = fields.has('serment');
