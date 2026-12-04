@@ -4,10 +4,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-<link rel="stylesheet" href="css/style.css?v=15"><link rel="stylesheet" href="css/admin.css"></head>
-<body data-page="admin"><script src="js/loader.js?v=16"></script><header id="site-header"></header><main>
+<link rel="stylesheet" href="css/style.css?v=15"><link rel="stylesheet" href="css/admin.css"><link rel="stylesheet" href="css/dashboard.css?v=21"></head>
+<body data-page="admin"><script src="js/loader.js?v=16"></script><header id="site-header"></header><main class="dash-surface">
 <section class="section"><div class="container">
-<h1>Administration</h1>
+<div class="dash-intro"><p class="eyebrow">CDD ASBL</p><h1>Direction générale</h1><p>Adhésions, provinces, responsables et publications.</p></div>
 <p id="err" class="admin-message" role="alert"></p>
 <form class="form admin-login" id="admin-login" hidden>
   <div class="field"><label for="admin-email">Adresse e-mail</label><input id="admin-email" type="email" autocomplete="username" maxlength="180" required></div>
@@ -60,5 +60,5 @@
 <script src="js/i18n.js"></script>
 <script src="js/layout.js?v=17"></script>
 <script src="js/api.js?v=15"></script>
-<script src="js/provinces.js"></script><script src="js/admin.js?v=20"></script>
+<script src="js/provinces.js"></script><script src="js/dashboard-ui.js?v=21"></script><script src="js/admin.js?v=21"></script>
 </body></html>

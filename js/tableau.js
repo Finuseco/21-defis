@@ -7,9 +7,21 @@ async function load(){
  $('app').style.display='block';paint();
 }
 function paint(){
- const w=T.portefeuille;$('k-ab').textContent=fmt(T.abonnes.n);$('k-usd').textContent=usd(w.solde_usd);$('k-sms').textContent=fmt(w.credits_sms);$('k-mail').textContent=fmt(w.credits_email);
+ const w=T.portefeuille;
+ const m=T.membre, p=T.profil;
+ const grade=GRADE[m.grade] || 'Député';
+ $('dashboard-titre').textContent='Tableau de bord · '+grade;
+ const initials=[m.prenom,m.nom].map(part=>part?.[0]||'').join('');
+ const photo=m.photo ? `<img src="/api/moi/portrait" alt="">` : esc(initials);
+ $('mandat-profil').innerHTML=dashboardUI.cover()+`<div class="profile-identity"><div class="profile-avatar">${photo}</div>
+   <div><h2>${esc([m.prenom,m.postnom,m.nom].filter(Boolean).join(' '))}</h2><p>${esc([grade,p.province,p.secteur].filter(Boolean).join(' · '))}</p></div></div>`;
+ dashboardUI.metrics($('mandat-indicateurs'),[['Abonnés actifs',T.abonnes.valides,'people'],['Adhésions parrainées',T.reseau.n,'people'],
+   ['Campagnes',T.activite_campagnes?.total ?? T.campagnes.length,'activity'],['Solde',usd(w.solde_usd),'shield'],
+   ['Crédits SMS',w.credits_sms,'mail'],['Crédits e-mail',w.credits_email,'mail']]);
+ dashboardUI.metrics($('camp-indicateurs'),[['Campagnes en cours',T.activite_campagnes?.en_cours ?? 0,'activity'],
+   ['Messages acceptés',T.activite_campagnes?.acceptes ?? 0,'mail'],['Échecs',T.activite_campagnes?.echecs ?? 0,'shield']]);
  const ev=T.evolution,mx=Math.max(1,...ev.map(x=>x.n));$('bars').innerHTML=ev.map(x=>`<i style="height:${Math.max(2,x.n/mx*100)}%" title="${x.jour} : +${x.n}"></i>`).join('');
- $('d0').textContent=ev[0].jour.split('-').reverse().slice(0,2).join('/');$('d1').textContent='aujourd’hui';
+ $('d0').textContent=ev[0]?.jour.split('-').reverse().slice(0,2).join('/') || '';$('d1').textContent='aujourd’hui';
  $('r-ab').textContent=fmt(T.abonnes.n);$('r-par').textContent=fmt(T.reseau.n);
  $('l-adh').value=T.lien_adhesion;$('l-prof').value=T.lien_profil;$('vp').href=T.lien_profil;
  $('wa').href='https://wa.me/?text='+encodeURIComponent('Rejoignez le mouvement CDD ASBL et suivez-moi : '+T.lien_adhesion);
@@ -20,7 +32,7 @@ function paint(){
  $('mvts').innerHTML='<tr><th>Date</th><th>Opération</th><th>Montant</th><th>SMS</th><th>E-mail</th></tr>'+(T.mouvements.map(m=>`<tr><td>${DT(m.cree_le)}</td><td>${esc(m.description||m.type)}</td><td>${m.montant_usd?usd(m.montant_usd):''}</td><td>${m.credits_sms||''}</td><td>${m.credits_email||''}</td></tr>`).join('')||'<tr><td colspan="5">Aucun mouvement.</td></tr>');
  $('pays').innerHTML='<tr><th>Date</th><th>Référence</th><th>Montant</th><th>État</th></tr>'+(T.paiements.map(p=>`<tr><td>${DT(p.cree_le)}</td><td>${esc(p.reference)}</td><td>${usd(p.montant_usd)}</td><td>${{en_attente:'En attente',reussi:'Réussi',echoue:'Échoué'}[p.statut]}</td></tr>`).join('')||'<tr><td colspan="4">Aucun paiement.</td></tr>');
  const ct=T.contacts;$('n-contacts').textContent=ct.n?`${ct.n} contact(s)`:'aucun';
- const p=T.profil;$('p-slogan').value=p.slogan||'';$('p-bio').value=p.bio||'';$('p-prof').value=p.profession||'';$('p-col').value=p.couleur||'bleu';$('p-cov').value=p.couverture||'';
+ $('p-slogan').value=p.slogan||'';$('p-bio').value=p.bio||'';$('p-prof').value=p.profession||'';$('p-col').value=p.couleur||'bleu';$('p-cov').value=p.couverture||'';
  $('p-soc').innerHTML=RS.map(([k,l])=>`<div class="field"><label>${l}</label><input data-r="${k}" placeholder="https://…" value="${esc((p.reseaux||{})[k]||'')}"></div>`).join('');
  $('p-ph').textContent=p.a_photo?'Photo enregistrée.':'Aucune photo.';$('p-msgs').checked=!!T.membre.accepte_messages;
  devis();

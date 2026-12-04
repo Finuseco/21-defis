@@ -14,7 +14,7 @@ module.exports = function administration({ q, q1, send, fail, clean, sha, checkP
       WHERE s.token=$1 AND s.expire>now() AND a.actif`, [sha(token)]);
   }
 
-  async function dashboard(req, res) {
+  async function dashboard(req, res, { journalVisible = true } = {}) {
     const [total, repartition, profils, evolution, journal, activites, motifs] = await Promise.all([
       q1(`SELECT count(*) FILTER (WHERE statut='valide')::int AS membres,
         count(*) FILTER (WHERE statut='valide' AND grade='depute')::int AS deputes,
@@ -34,7 +34,12 @@ module.exports = function administration({ q, q1, send, fail, clean, sha, checkP
           JOIN abonnements a ON a.depute_id=p.id JOIN membres s ON s.id=a.membre_id
           WHERE p.statut='valide' AND p.grade<>'membre' AND s.statut='valide' GROUP BY d.province
         )
-        SELECT pr.province, COALESCE(m.membres,0) AS membres, COALESCE(d.deputes,0) AS deputes, COALESCE(a.abonnes,0) AS abonnes
+        SELECT pr.province, COALESCE(m.membres,0) AS membres, COALESCE(d.deputes,0) AS deputes, COALESCE(a.abonnes,0) AS abonnes,
+          (SELECT concat_ws(' ',r.prenom,r.postnom,r.nom) FROM nominations_relais n
+            JOIN membres r ON r.id=n.membre_id AND r.statut='valide'
+            WHERE n.province=pr.province AND n.fonction='president_provincial' AND n.fin_le IS NULL) AS president,
+          (SELECT count(*)::int FROM nominations_relais n JOIN membres r ON r.id=n.membre_id AND r.statut='valide'
+            WHERE n.province=pr.province AND n.fonction='ambassadeur' AND n.fin_le IS NULL) AS ambassadeurs
         FROM unnest($1::text[]) WITH ORDINALITY pr(province,ordre)
         LEFT JOIN membres_par_province m USING(province)
         LEFT JOIN deputes_par_province d USING(province)
@@ -52,7 +57,7 @@ module.exports = function administration({ q, q1, send, fail, clean, sha, checkP
           (SELECT count(*)::int FROM abonnements WHERE cree_le>=debut AND cree_le<debut+interval '1 month') AS abonnements,
           (SELECT count(*)::int FROM articles WHERE publie AND publie_le>=debut AND publie_le<debut+interval '1 month') AS publications
         FROM mois ORDER BY debut`),
-      q(`SELECT acteur,action,cible,cree_le FROM journal_admin ORDER BY id DESC LIMIT 100`),
+      journalVisible ? q(`SELECT acteur,action,cible,cree_le FROM journal_admin ORDER BY id DESC LIMIT 100`) : [],
       q(`SELECT 'Candidatures' AS type, statut, count(*)::int AS total FROM candidatures GROUP BY statut
         UNION ALL SELECT 'Campagnes',statut,count(*)::int FROM campagnes GROUP BY statut
         UNION ALL SELECT 'Paiements',statut,count(*)::int FROM paiements GROUP BY statut
@@ -65,7 +70,7 @@ module.exports = function administration({ q, q1, send, fail, clean, sha, checkP
   }
 
   return {
-    account,
+    account, dashboard,
     routes: {
       'POST /api/admin/connexion': async (req, res, d, url, ip) => {
         const email = clean(d.email, 180).toLowerCase();
@@ -88,7 +93,7 @@ module.exports = function administration({ q, q1, send, fail, clean, sha, checkP
         send(res, 200, { ok: true }, cookie('', 0));
       },
       'GET /api/admin/session': async (req, res) => send(res, 200, { nom: req.admin.nom, role: req.admin.role }),
-      'GET /api/admin/tableau': dashboard,
+      'GET /api/admin/tableau': (req,res) => dashboard(req,res),
       'GET /api/admin/suggestions': async (req, res) => send(res, 200, await q(`
         SELECT s.id::text, s.texte, s.traitee, s.cree_le, concat_ws(' ',m.prenom,m.nom) AS auteur,
           concat_ws(' ',p.prenom,p.nom) AS profil, p.numero::text AS numero

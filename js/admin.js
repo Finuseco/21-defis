@@ -79,10 +79,12 @@ function dashboard(d) {
     membres: 'Membres validés', deputes: 'Députés', provinces: 'Provinces', abonnes: 'Abonnements actifs',
     en_attente: 'Adhésions en attente', restreints: 'Comptes restreints', articles: 'Articles publiés'
   };
-  $('admin-totals').innerHTML = Object.entries(tiles).map(([key, text]) =>
-    `<div class="kpi"><b>${number(d.total[key])}</b><span>${text}</span></div>`).join('');
-  table('admin-provinces', ['Province', 'Membres', 'Députés', 'Abonnements'],
-    d.provinces.map(p => row([p.province, number(p.membres), number(p.deputes), number(p.abonnes)])));
+  const icons = ['people','shield','pin','people','activity','shield','file'];
+  dashboardUI.metrics($('admin-totals'),Object.entries(tiles).map(([key,text],i)=>[text,d.total[key],icons[i]]));
+  table('admin-provinces', ['Province', 'Présidence', 'Ambassadeurs', 'Membres', 'Députés', 'Abonnements'],
+    d.provinces.map(p => `<tr><td><a href="relais.html?mode=admin&amp;province=${encodeURIComponent(p.province)}">${esc(p.province)}</a></td>
+      <td><span class="dash-state ${p.president ? '' : 'vacant'}">${esc(p.president || dashboardUI.provinceState(p))}</span></td>
+      <td>${p.ambassadeurs ? number(p.ambassadeurs) : 'Aucun'}</td><td>${number(p.membres)}</td><td>${number(p.deputes)}</td><td>${number(p.abonnes)}</td></tr>`));
   table('admin-evolution', ['Mois', 'Inscriptions', 'Abonnements', 'Publications'],
     d.evolution.map(p => row([p.mois, number(p.inscriptions), number(p.abonnements), number(p.publications)])));
   table('admin-profiles', ['Profil', 'Grade', 'Province', 'État', 'Abonnés', 'Nouveaux sur 30 j'],

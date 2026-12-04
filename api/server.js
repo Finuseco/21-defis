@@ -357,16 +357,25 @@ async function worker() {
 /* ---------------- Routes ---------------- */
 const duplicateMsg = { membres_email_uniq: 'Cette adresse e-mail est déjà utilisée par un autre membre.', membres_telephone_uniq: 'Ce numéro de téléphone est déjà utilisé par un autre membre.', membres_piece_uniq: 'Ce numéro de pièce d’identité est déjà enregistré : une personne ne peut adhérer qu’une seule fois.' };
 
-const routes = {
-  ...administration.routes,
-  ...relais.routes,
-  'GET /api/admin/relais/photo': async (req,res,d,url) => {
+async function photoRelais(req,res,d,url) {
     const numero = url.searchParams.get('numero') || '';
     if (!/^\d{1,18}$/.test(numero)) return fail(res,400,'Numéro invalide.');
+    if (!await relais.lectureProfil(req,numero)) return fail(res,403,'Profil hors de votre périmètre.');
     const m = await q1(`SELECT COALESCE(d.photo_fichier,m.portrait_fichier) AS photo
       FROM membres m LEFT JOIN deputes d ON d.membre_id=m.id WHERE m.numero=$1 AND m.statut<>'supprime'`,[numero]);
     photoPrivee(res,m?.photo);
+}
+
+const routes = {
+  ...administration.routes,
+  ...relais.routes,
+  'GET /api/relais/national': async (req,res) => {
+    const actor = await relais.access(req);
+    if (!['president_national','vice_national'].includes(actor?.fonction)) return fail(res,403,'Vue réservée à la présidence nationale.');
+    await administration.dashboard(req,res,{journalVisible:false});
   },
+  'GET /api/admin/relais/photo': photoRelais,
+  'GET /api/relais/photo': photoRelais,
   'GET /api/moi/portrait': async (req,res) => {
     const m = await user(req);
     if (!m) return fail(res,401,'Connexion requise.');
@@ -570,7 +579,7 @@ const routes = {
   /* ---------- Tableau de bord député ---------- */
   'GET /api/depute/tableau': async (req, res) => {
     const m = await user(req); if (!isDepute(m)) return fail(res, 403, 'Réservé aux députés validés.');
-    const [profil, wallet, evo, total, reseau, contacts, camps, mvts, pays, prix] = await Promise.all([
+    const [profil, wallet, evo, total, reseau, contacts, camps, mvts, pays, prix, activiteCampagnes] = await Promise.all([
       q1(`SELECT d.type_mandat, d.province, d.secteur, d.profession, d.bio, d.slogan, d.couleur, d.couverture, d.reseaux, (d.photo_fichier IS NOT NULL) AS a_photo FROM deputes d WHERE d.membre_id=$1`, [m.id]),
       q1(`SELECT solde_usd::float8 AS solde_usd, credits_sms, credits_email FROM portefeuilles WHERE membre_id=$1`, [m.id]),
       q(`SELECT to_char(g::date,'YYYY-MM-DD') AS jour, count(a.membre_id)::int AS n FROM generate_series(current_date-29, current_date, '1 day') g
@@ -581,9 +590,11 @@ const routes = {
       q(`SELECT id::int, canal, nom, statut, total, envoyes, echecs, cree_le FROM campagnes WHERE depute_id=$1 ORDER BY id DESC LIMIT 30`, [m.id]),
       q(`SELECT type, montant_usd::float8 AS montant_usd, credits_sms, credits_email, description, cree_le FROM mouvements WHERE membre_id=$1 ORDER BY id DESC LIMIT 25`, [m.id]),
       q(`SELECT reference, montant_usd::float8 AS montant_usd, statut, cree_le FROM paiements WHERE membre_id=$1 ORDER BY id DESC LIMIT 10`, [m.id]),
-      q('SELECT cle, valeur FROM parametres')
+      q('SELECT cle, valeur FROM parametres'),
+      q1(`SELECT count(*)::int AS total,count(*) FILTER(WHERE statut='en_cours')::int AS en_cours,
+        coalesce(sum(envoyes),0)::int AS acceptes,coalesce(sum(echecs),0)::int AS echecs FROM campagnes WHERE depute_id=$1`,[m.id])
     ]);
-    send(res, 200, { membre: { ...moiOut(m), photo: m.portrait_fichier ? '/api/moi/portrait' : '' }, profil, portefeuille: wallet || { solde_usd: 0, credits_sms: 0, credits_email: 0 }, evolution: evo, abonnes: total, reseau, contacts, campagnes: camps, mouvements: mvts, paiements: pays,
+    send(res, 200, { membre: { ...moiOut(m), photo: m.portrait_fichier ? '/api/moi/portrait' : '' }, profil, portefeuille: wallet || { solde_usd: 0, credits_sms: 0, credits_email: 0 }, evolution: evo, abonnes: total, reseau, contacts, campagnes: camps, activite_campagnes: activiteCampagnes, mouvements: mvts, paiements: pays,
       prix: Object.fromEntries(prix.map(x => [x.cle, +x.valeur])), lien_adhesion: `${SITE_URL}/adhesion.html?d=${m.code_parrainage}`, lien_profil: `${SITE_URL}/depute.html?c=${m.code_parrainage}`,
       envoi: { sms: smsConfigured(), email: emailConfigured(), paiement: !!CASHPAY_API_KEY } });
   },

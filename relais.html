@@ -7,14 +7,17 @@
 <link rel="icon" type="image/png" href="public/images/favicon-cdd-asbl.png">
 <link rel="stylesheet" href="css/style.css?v=18">
 <link rel="stylesheet" href="css/admin.css?v=20">
-</head>
+<link rel="stylesheet" href="css/dashboard.css?v=21"></head>
 <body data-page="admin">
 <script src="js/loader.js?v=16"></script>
 <header id="site-header"></header>
-<main class="section"><div class="container">
-<h1>Relais du CDD ASBL</h1>
+<main class="section dash-surface"><div class="container">
+<div class="dash-intro"><p class="eyebrow">CDD ASBL</p><h1 id="relais-title">Relais du CDD ASBL</h1><p id="relais-lead">Provinces, responsables et branches d’affiliation.</p></div>
 <p id="relais-status" role="status"></p>
 <p id="relais-connect" hidden><a class="btn btn-outline" href="connexion.html">Connexion membre</a> <a class="btn btn-outline" href="admin.html">Administration</a></p>
+<section id="relais-detail" class="relay-detail" hidden aria-labelledby="relais-detail-title"></section>
+<div id="relais-overview">
+<section id="relais-indicateurs" hidden><div id="relais-kpis"></div></section>
 <section id="relais-invitation" class="panel" hidden>
 <h2>Ma branche</h2>
 <p id="branche-details"></p>
@@ -28,15 +31,17 @@
   <button class="btn btn-outline sm">Rattacher mon compte à cette branche</button>
 </form>
 </section>
-<section id="relais-detail" class="relay-detail" hidden aria-labelledby="relais-detail-title"></section>
-<div id="relais-overview">
+
+<section id="relais-evolution" class="panel" hidden><h2>Évolution de la branche</h2><div class="tablewrap"><table class="t" id="relais-evolution-list"></table></div></section>
+<section id="relais-national" class="panel" hidden><h2>Activité nationale</h2><div id="relais-national-kpis"></div><div class="tablewrap"><table class="t" id="relais-national-evolution"></table></div><div class="tablewrap"><table class="t" id="relais-national-activite"></table></div></section>
 <section class="panel" id="bilan-relais" hidden>
 <h2>Activité par province</h2>
-<div class="tablewrap admin-scroll"><table class="t" id="bilan-list"></table></div>
+<div class="field"><label for="province-filter">Rechercher une province</label><input type="search" id="province-filter"></div>
+<div class="province-cards" id="bilan-list"></div>
 </section>
 <section class="panel" id="responsables" hidden>
 <h2>Responsables du réseau</h2>
-<div id="relais-kpis" class="admin-totals"></div>
+
 <div class="tablewrap"><table class="t" id="relais-list"></table></div>
 </section>
 <section class="panel" id="affilies" hidden>
@@ -65,5 +70,5 @@
 </section>
 </div></div></main>
 <footer id="site-footer"></footer>
-<script src="js/i18n.js"></script><script src="js/layout.js?v=17"></script><script src="js/api.js?v=15"></script><script src="js/relais.js?v=20"></script>
+<script src="js/i18n.js"></script><script src="js/layout.js?v=17"></script><script src="js/api.js?v=15"></script><script src="js/dashboard-ui.js?v=21"></script><script src="js/relais.js?v=21"></script>
 </body></html>

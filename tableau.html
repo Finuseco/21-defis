@@ -4,11 +4,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-<link rel="stylesheet" href="css/style.css?v=15"></head>
-<body data-page="space"><script src="js/loader.js?v=16"></script><header id="site-header"></header><main>
-<section class="hero small"><div class="container"><h1>Tableau de bord député</h1><p class="lead">Votre réseau, votre portefeuille et vos campagnes.</p></div></section>
+<link rel="stylesheet" href="css/style.css?v=15"><link rel="stylesheet" href="css/dashboard.css?v=21"></head>
+<body data-page="space"><script src="js/loader.js?v=16"></script><header id="site-header"></header><main class="dash-surface">
+<section class="hero small"><div class="container"><h1 id="dashboard-titre">Tableau de bord député</h1><p class="lead">Votre réseau, votre portefeuille et vos campagnes.</p></div></section>
 <section class="section"><div class="container"><p id="err" style="color:#b3261e;font-weight:600"></p><div id="app" style="display:none">
-<div class="kpis"><div class="kpi"><b id="k-ab">0</b><span>abonnés</span></div><div class="kpi usd"><b id="k-usd">0 $</b><span>solde du portefeuille</span></div><div class="kpi sms"><b id="k-sms">0</b><span>crédits SMS</span></div><div class="kpi mail"><b id="k-mail">0</b><span>crédits e-mail</span></div></div>
+<div class="panel" id="mandat-profil"></div>
+<div id="mandat-indicateurs"></div>
 <div class="tabs" id="tabs"><button class="on" data-t="res">Mon réseau</button><button data-t="camp">Campagnes</button><button data-t="wal">Portefeuille</button><button data-t="ct">Mes contacts</button><button data-t="prof">Mon profil public</button></div>
 
 <div id="t-res">
@@ -19,6 +20,7 @@
   <p style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-red sm" id="wa" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> Partager sur WhatsApp</a><a class="btn btn-outline sm" id="vp" target="_blank">Voir ma page</a></p></div></div>
 
 <div id="t-camp" style="display:none">
+ <div id="camp-indicateurs"></div>
  <div class="panel"><h3>Nouvelle campagne</h3>
   <div class="plans" style="grid-template-columns:1fr 1fr"><label class="plan"><input type="radio" name="canal" value="sms" checked><strong><i class="fa-solid fa-comment-sms"></i> SMS</strong><span id="c-psms"></span></label><label class="plan"><input type="radio" name="canal" value="email"><strong><i class="fa-solid fa-envelope"></i> E-mail</strong><span id="c-pmail"></span></label></div>
   <div class="field"><label>Nom de la campagne (interne)</label><input id="c-nom" maxlength="100"></div>
@@ -66,4 +68,4 @@
  <p><button class="btn btn-outline sm" id="out">Se déconnecter</button> <a class="btn btn-outline sm" href="espace.html">← Mon espace membre</a></p></div>
 </div></div></section></main>
 <footer id="site-footer"></footer>
-<script src="js/i18n.js"></script><script src="js/layout.js?v=17"></script><script src="js/api.js"></script><script src="js/tableau.js?v=14"></script></body></html>
+<script src="js/i18n.js"></script><script src="js/layout.js?v=17"></script><script src="js/api.js"></script><script src="js/dashboard-ui.js?v=21"></script><script src="js/tableau.js?v=21"></script></body></html>

@@ -13,8 +13,9 @@ let selected;
 
 const format = value => new Intl.NumberFormat('fr-CD').format(value ?? 0);
 const date = value => value ? new Date(value).toLocaleDateString('fr-CD') : '—';
-const link = (key, value, label) => admin && value
-  ? { href: 'relais.html?' + new URLSearchParams({mode:'admin',[key]:value}), label }
+let browseProfiles = admin || params.has('province') || params.has('numero');
+const link = (key, value, label) => (browseProfiles || key==='province') && value
+  ? { href: 'relais.html?' + new URLSearchParams({...(admin ? {mode:'admin'} : {}),[key]:value}), label }
   : label;
 
 function tableau(id, headers, rows) {
@@ -49,7 +50,7 @@ function navigation(p) {
   const bar=document.createElement('div');
   bar.className='relay-actions';
   const home=document.createElement('a');
-  home.href='relais.html?mode=admin';
+  home.href=admin ? 'relais.html?mode=admin' : 'relais.html';
   home.className='btn btn-outline sm';
   home.textContent='Retour aux relais';
   bar.append(home);
@@ -77,6 +78,11 @@ async function details() {
     heading.id='relais-detail-title';
     heading.textContent=d.province;
     panel.append(heading);
+    const state = document.createElement('div');
+    const president = d.responsables.find(r=>r.fonction==='president_provincial');
+    const ambassadeurs = d.responsables.filter(r=>r.fonction==='ambassadeur');
+    dashboardUI.metrics(state,[['Présidence',president?.nom || 'Non renseignée','shield'],['Ambassadeurs',ambassadeurs.length,'people']]);
+    panel.append(state);
     section(panel,'Présidence et relais provinciaux',['Responsable','Fonction','Territoire / commune','Affiliés'],
       d.responsables.map(r=>[link('numero',r.numero,r.nom),r.titre,[r.territoire,r.commune].filter(Boolean).join(' / '),format(r.affilies)]));
     section(panel,'Évolution des inscriptions · 6 mois',['Mois','Inscriptions','Inscrits affiliés'],
@@ -88,9 +94,11 @@ async function details() {
   panel.append(navigation(p.province_relais || p.province));
   const hero = document.createElement('section');
   hero.className='panel';
-  const photo = p.photo ? `<img src="/api/admin/relais/photo?numero=${encodeURIComponent(p.numero)}" alt="Portrait de ${esc(p.nom)}">` : '';
-  hero.innerHTML=`<div class="relay-profile">${photo}<div><p class="eyebrow">Membre n° ${esc(p.numero)}</p>
-    <h2 id="relais-detail-title">${esc(p.nom)}</h2><p>${esc(p.titre || GRADE[p.grade] || p.grade)}</p></div></div>`;
+  const photo = p.photo ? `<img src="${endpoint}/photo?numero=${encodeURIComponent(p.numero)}" alt="Portrait de ${esc(p.nom)}">`
+    : esc(p.nom.split(/\s+/).slice(0,2).map(part=>part[0]).join(''));
+  hero.innerHTML=dashboardUI.cover()+`<div class="profile-identity"><div class="profile-avatar">${photo}</div>
+    <div><p class="eyebrow">Membre n° ${esc(p.numero)}</p><h2 id="relais-detail-title">${esc(p.nom)}</h2>
+    <p>${esc(p.titre || GRADE[p.grade] || p.grade)}</p></div></div>`;
   const fields={
     Téléphone:p.telephone? '+'+p.telephone:null, 'E-mail':p.email, Province:p.province_relais||p.province,
     'Territoire / région':p.territoire||p.region, 'Commune / ville':p.commune||p.ville,
@@ -102,8 +110,9 @@ async function details() {
   if (d.affiliation) section(panel,'Affiliation',['Ambassadeur','ID de branche','Parrain'],
     [[link('numero',d.affiliation.numero,d.affiliation.nom),d.affiliation.code,d.affiliation.parrain || '—']]);
   if (d.counts) {
-    const summary=document.createElement('p');
-    summary.textContent=`${format(d.counts.total)} affiliés · ${format(d.counts.valides)} validés · ${format(d.counts.en_attente)} en attente`;
+    const summary=document.createElement('div');
+    dashboardUI.metrics(summary,[['Affiliés',d.counts.total,'people'],['Validés',d.counts.valides,'shield'],
+      ['En attente',d.counts.en_attente,'activity']]);
     hero.append(summary);
     const button=document.createElement('button');
     button.className='btn btn-outline sm';
@@ -116,8 +125,8 @@ async function details() {
         statusNode.textContent='Délégation mise à jour.';
       } catch(error) { statusNode.textContent=error.message; button.disabled=false; }
     });
-    hero.append(button);
-    section(panel,'Membres affiliés · 100 plus récents',['Nom','Province','Grade','État','Parrain'],
+    if (admin) hero.append(button);
+    if (admin) section(panel,'Membres affiliés · 100 plus récents',['Nom','Province','Grade','État','Parrain'],
       d.membres.map(m=>[link('numero',m.numero,m.nom),m.province,GRADE[m.grade],m.statut,m.parrain||'—']));
   }
   if (p.fonction && !d.counts) section(panel,`Ambassadeurs et ambassadrices (${format(d.responsables.length)})`,['Nom','Province','Territoire','Affiliés'],
@@ -157,14 +166,63 @@ async function invitation() {
   $('assist-invite').href = url.href;
 }
 
+function provinceCards(provinces) {
+  const target=$('bilan-list');
+  const input=$('province-filter');
+  const draw=()=>{
+    const query=input.value.trim().toLocaleLowerCase('fr-CD');
+    const rows=provinces.filter(p=>p.province.toLocaleLowerCase('fr-CD').includes(query));
+    target.innerHTML=rows.map(p=>`<a class="province-card" href="${esc(link('province',p.province,p.province).href)}">
+      <h3>${esc(p.province)}</h3><span class="dash-state ${p.president ? '' : 'vacant'}">${esc(dashboardUI.provinceState(p))}</span>
+      <p class="hint">${esc(p.president || 'Aucun président provincial actif')}</p>
+      <dl><div><dd>${format(p.membres)}</dd><dt>Membres</dt></div><div><dd>${format(p.deputes)}</dd><dt>Députés</dt></div>
+      <div><dd>${format(p.ambassadeurs)}</dd><dt>Ambassadeurs</dt></div></dl>
+      <p class="hint">${p.ambassadeurs ? format(p.affilies)+' affiliés dans les branches' : 'Aucun ambassadeur actif'}</p></a>`).join('');
+    if(!rows.length) target.textContent='Aucune province trouvée.';
+  };
+  input.oninput=draw;
+  draw();
+}
+
+async function nationalReport() {
+  const d=await api('/api/relais/national');
+  $('relais-national').hidden=false;
+  dashboardUI.metrics($('relais-national-kpis'),[['Membres validés',d.total.membres,'people'],['Provinces',d.total.provinces,'pin'],
+    ['Députés',d.total.deputes,'shield'],['Abonnements',d.total.abonnes,'people'],['Articles publiés',d.total.articles,'file']]);
+  tableau('relais-national-evolution',['Mois','Inscriptions','Abonnements','Publications'],
+    d.evolution.map(e=>[e.mois,e.inscriptions,e.abonnements,e.publications]));
+  tableau('relais-national-activite',['Activité','État','Total'],d.activites.map(a=>[a.type,a.statut,a.total]));
+}
+
 async function responsables() {
   const d = await api(endpoint);
+  browseProfiles = admin || ['president_national','vice_national','president_provincial','vice_provincial'].includes(d.fonction);
   $('responsables').hidden = false;
   $('bilan-relais').hidden = !d.bilan.length;
-  tableau('bilan-list',['Province','Membres validés','Adhésions en attente','Députés','Ambassadeurs','Affiliés'],
-    d.bilan.map(p => [link('province',p.province,p.province),p.membres,p.en_attente,p.deputes,p.ambassadeurs,p.affilies]));
-  const ambassadeurs = d.nominations.filter(n => n.fonction === 'ambassadeur');
-  $('relais-kpis').textContent = `${ambassadeurs.length} ambassadeur(s) et ambassadrice(s) · ${ambassadeurs.reduce((total,n) => total+n.affilies,0)} affilié(s) dans ce périmètre`;
+  provinceCards(d.bilan);
+  const ambassadeurs = d.nominations.filter(n => n.fonction === 'ambassadeur' && n.statut === 'valide');
+  const ambassade = d.fonction==='ambassadeur';
+  const totalAffilies=ambassadeurs.reduce((total,n)=>total+n.affilies,0);
+  const titre = d.fonction === 'administrateur' ? 'Direction générale · Relais' :
+    ambassade ? (ambassadeurs[0]?.titre || 'Ambassadeur') : labels[d.fonction] || 'Relais du CDD ASBL';
+  $('relais-title').textContent=titre;
+  $('relais-lead').textContent=ambassade ? [ambassadeurs[0]?.province,ambassadeurs[0]?.territoire,ambassadeurs[0]?.commune].filter(Boolean).join(' · ') :
+    (d.province || 'Vue nationale des provinces et des relais');
+  $('relais-indicateurs').hidden=false;
+  dashboardUI.metrics($('relais-kpis'), ambassade ? [
+    ['Membres affiliés',totalAffilies,'people'],['Adhésions en attente',d.activite?.en_attente,'activity'],
+    ['Abonnés au profil',d.activite?.abonnes,'people'],['Promotions validées',d.activite?.promotions,'shield'],
+    ['Campagnes',d.activite?.campagnes,'mail'],['Campagnes actives',d.activite?.campagnes_actives,'activity']
+  ] : [
+    ['Provinces affichées',d.bilan.length,'pin'],['Présidences non renseignées',d.bilan.filter(p=>!p.president).length,'shield'],
+    ['Provinces sans ambassadeur',d.bilan.filter(p=>!p.ambassadeurs).length,'activity'],
+    ['Ambassadeurs actifs',d.bilan.reduce((total,p)=>total+p.ambassadeurs,0),'people'],
+    ['Affiliés',totalAffilies,'people']
+  ]);
+  $('relais-evolution').hidden=!d.evolution?.length;
+  if (d.evolution?.length) tableau('relais-evolution-list',['Mois','Nouveaux affiliés','Actuellement validés'],
+    d.evolution.map(e=>[e.mois,e.total,e.valides]));
+  if (['president_national','vice_national'].includes(d.fonction)) await nationalReport();
   tableau('relais-list',['Responsable','Fonction','État du compte','Province','Territoire / commune','Affiliés','Validés','ID'],
     d.nominations.map(n => [link('numero',n.numero,n.nom),n.titre,n.statut,n.province,[n.territoire,n.commune].filter(Boolean).join(' / '),n.affilies,n.valides,n.code || '—']));
   $('affilies').hidden = !d.membres.length;
@@ -236,7 +294,7 @@ $('copy-invite').addEventListener('click', async () => {
 
 (async () => {
   try {
-    if (admin && (params.has('numero') || params.has('province'))) { await details(); return; }
+    if (params.has('province') || params.has('numero')) { await details(); return; }
     if (!admin) await invitation();
     try { await responsables(); }
     catch (error) { if (admin || error.status !== 403) throw error; }

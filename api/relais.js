@@ -69,11 +69,28 @@ module.exports = function createRelais({ q, q1, user, send, fail, clean, provinc
         WHERE n.fonction='ambassadeur' AND n.fin_le IS NULL AND ($2='' OR n.province=$2) GROUP BY n.province
       )
       SELECT p.province,coalesce(m.membres,0) AS membres,coalesce(m.en_attente,0) AS en_attente,
-        coalesce(m.deputes,0) AS deputes,coalesce(r.ambassadeurs,0) AS ambassadeurs,coalesce(r.affilies,0) AS affilies
+        coalesce(m.deputes,0) AS deputes,coalesce(r.ambassadeurs,0) AS ambassadeurs,coalesce(r.affilies,0) AS affilies,
+        (SELECT concat_ws(' ',pres.prenom,pres.postnom,pres.nom) FROM nominations_relais n
+          JOIN membres pres ON pres.id=n.membre_id AND pres.statut='valide'
+          WHERE n.province=p.province AND n.fonction='president_provincial' AND n.fin_le IS NULL) AS president
       FROM unnest($1::text[]) WITH ORDINALITY AS p(province,ordre)
       LEFT JOIN population m USING(province) LEFT JOIN reseau r USING(province)
       WHERE $2='' OR p.province=$2 ORDER BY p.ordre`, [provinces,province]);
-    send(res,200,{ fonctions: allowed(actor), province, provinces, nominations: rows, membres, bilan, peut_promouvoir: Boolean(actor.delegation_depute) });
+    const activite = branche ? await q1(`SELECT
+      (SELECT count(*)::int FROM affiliations_relais a JOIN membres x ON x.id=a.membre_id
+        WHERE a.nomination_id=$1 AND x.statut='en_attente') AS en_attente,
+      (SELECT count(*)::int FROM candidatures c WHERE c.examine_par_relais=$1 AND c.statut='retenue') AS promotions,
+      (SELECT count(*)::int FROM campagnes c WHERE c.depute_id=$2) AS campagnes,
+      (SELECT count(*)::int FROM campagnes c WHERE c.depute_id=$2 AND c.statut='en_cours') AS campagnes_actives,
+      (SELECT count(*)::int FROM abonnements a JOIN membres x ON x.id=a.membre_id AND x.statut='valide'
+        WHERE a.depute_id=$2) AS abonnes`,[branche,actor.membre_id]) : null;
+    const evolution = branche ? await q(`SELECT to_char(mois,'YYYY-MM') AS mois,count(m.id)::int AS total,
+      count(m.id) FILTER(WHERE m.statut='valide')::int AS valides
+      FROM generate_series(date_trunc('month',now())-interval '5 months',date_trunc('month',now()),interval '1 month') AS dates(mois)
+      LEFT JOIN affiliations_relais a ON a.nomination_id=$1 AND a.cree_le>=mois AND a.cree_le<mois+interval '1 month'
+      LEFT JOIN membres m ON m.id=a.membre_id AND m.statut<>'supprime' GROUP BY mois ORDER BY mois`,[branche]) : [];
+    send(res,200,{ fonctions: allowed(actor), province, provinces, nominations: rows, membres, bilan,
+      activite, evolution, fonction: actor.fonction || 'administrateur', peut_promouvoir: Boolean(actor.delegation_depute) });
   }
 
   async function search(req,res,d,url) {
@@ -142,9 +159,18 @@ module.exports = function createRelais({ q, q1, user, send, fail, clean, provinc
     send(res,200,{ok:true});
   }
 
+  async function lectureProfil(req, numero) {
+    if (req.admin?.role==='administrateur') return true;
+    const actor=await access(req);
+    if (!['president_national','vice_national','president_provincial','vice_provincial'].includes(actor?.fonction)) return false;
+    return Boolean(await q1(`SELECT m.id FROM membres m JOIN nominations_relais n ON n.membre_id=m.id AND n.fin_le IS NULL
+      WHERE m.numero=$1 AND m.statut='valide' AND ($2='' OR n.province=$2)`,[numero,actor.province]));
+  }
+
   async function profile(req,res,d,url) {
     const numero = url.searchParams.get('numero') || '';
     if (!/^\d{1,18}$/.test(numero)) return fail(res,400,'Numéro de membre invalide.');
+    if (!await lectureProfil(req,numero)) return fail(res,403,'Profil hors de votre périmètre.');
     const profil = await q1(`SELECT m.id,m.numero::text,concat_ws(' ',m.prenom,m.postnom,m.nom) AS nom,m.province,
       m.region,m.ville,m.telephone,m.email,m.statut,m.grade,m.cree_le,
       (COALESCE(d.photo_fichier,m.portrait_fichier) IS NOT NULL) AS photo,
@@ -153,6 +179,11 @@ module.exports = function createRelais({ q, q1, user, send, fail, clean, provinc
       WHERE m.numero=$1 AND m.statut<>'supprime'`,[numero]);
     if (!profil) return fail(res,404,'Profil introuvable.');
     const { id, ...data } = profil;
+    if (!req.admin) {
+      delete data.telephone;
+      delete data.email;
+      delete data.code;
+    }
     const branche = profil.fonction === 'ambassadeur' ? profil.nomination : null;
     const provincial = ['president_provincial','vice_provincial'].includes(profil.fonction);
     const national = ['president_national','vice_national'].includes(profil.fonction);
@@ -182,7 +213,8 @@ module.exports = function createRelais({ q, q1, user, send, fail, clean, provinc
         FROM affiliations_relais a JOIN nominations_relais n ON n.id=a.nomination_id JOIN membres r ON r.id=n.membre_id
         LEFT JOIN membres p ON p.id=a.parrain_id WHERE a.membre_id=$1`,[id])
     ]);
-    send(res,200,{ profil:data, counts, membres, responsables, evolution, affiliation });
+    send(res,200,{ profil:data, counts, membres:req.admin ? membres : [], responsables, evolution,
+      affiliation:req.admin ? affiliation : null });
   }
 
   async function delegation(req,res,d) {
@@ -214,10 +246,13 @@ module.exports = function createRelais({ q, q1, user, send, fail, clean, provinc
   }
 
   async function provinceDetail(req,res,d,url) {
+    const actor = await access(req);
+    if (!actor || actor.fonction==='ambassadeur') return fail(res,403,'Vue réservée à la direction.');
     const province = url.searchParams.get('province');
     if (!provinces.includes(province)) return fail(res,400,'Province invalide.');
+    if (actor.province && actor.province!==province) return fail(res,403,'Province hors de votre périmètre.');
     const [responsables,evolution] = await Promise.all([
-      q(`SELECT m.numero::text,concat_ws(' ',m.prenom,m.postnom,m.nom) AS nom,n.titre,n.territoire,n.commune,
+      q(`SELECT m.numero::text,concat_ws(' ',m.prenom,m.postnom,m.nom) AS nom,n.titre,n.fonction,n.territoire,n.commune,
         count(a.membre_id) FILTER (WHERE f.statut<>'supprime')::int AS affilies
         FROM nominations_relais n JOIN membres m ON m.id=n.membre_id AND m.statut='valide'
         LEFT JOIN affiliations_relais a ON a.nomination_id=n.id LEFT JOIN membres f ON f.id=a.membre_id
@@ -233,7 +268,8 @@ module.exports = function createRelais({ q, q1, user, send, fail, clean, provinc
     send(res,200,{province,responsables,evolution});
   }
 
-  return { branch, routes: {
+  return { branch, access, lectureProfil, routes: {
+    'GET /api/relais/province': provinceDetail, 'GET /api/relais/profil': profile,
     'GET /api/admin/relais/profil': profile, 'GET /api/admin/relais/province': provinceDetail,
     'POST /api/admin/relais/delegation': delegation, 'POST /api/relais/promouvoir': promote,
     'GET /api/admin/relais': overview, 'GET /api/admin/relais/recherche': search,

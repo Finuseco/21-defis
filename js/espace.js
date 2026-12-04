@@ -4,7 +4,15 @@ async function init(){
  let d;try{d=await api('/api/moi')}catch(e){if(e.status===401){location.href='connexion.html';return}$('err').textContent=e.message;return}
  const m=d.membre;
  $('mon-contact').textContent = m.telephone ? `Téléphone · +${m.telephone}` : '';
- if (m.photo) { $('mon-portrait').src=m.photo; $('mon-portrait').hidden=false; }
+ $('espace-couverture').innerHTML=dashboardUI.cover();
+ $('mon-nom').textContent=[m.prenom,m.postnom,m.nom].filter(Boolean).join(' ');
+ $('mon-grade').textContent=[GRADE[m.grade],m.province].filter(Boolean).join(' · ');
+ $('mon-initiales').textContent=[m.prenom,m.nom].map(part=>part?.[0]||'').join('');
+ if (m.photo) { $('mon-portrait').src=m.photo; $('mon-portrait').hidden=false; $('mon-initiales').hidden=true; }
+ dashboardUI.metrics($('espace-indicateurs'),[['Mes abonnements',d.suivis.length,'people'],
+  ['Députés de ma province',d.deputes_province.length,'pin'],
+  ['Membres validés dans ma province', d.ma_province?.membres ?? '—','shield'],
+  ['Mon numéro',String(m.numero),'file']]);
  $('app').style.display='block';$('consent').checked=!!m.accepte_messages;
  $('c-num').textContent=m.numero;$('c-name').textContent=m.prenom+' '+m.nom;
  $('c-meta').textContent=GRADE[m.grade]+(m.province?' · '+m.province:'');
@@ -66,6 +74,7 @@ $('modifier-portrait').addEventListener('submit', async event => {
   const result = await api('/api/moi/portrait',{photo});
   $('mon-portrait').src = result.photo + '?v=' + Date.now();
   $('mon-portrait').hidden = false;
+  $('mon-initiales').hidden = true;
   $('nouveau-portrait').value = '';
   status.textContent = 'Photo enregistrée.';
  } catch(error) { status.textContent = error.message || 'La photo ne peut pas être lue.'; }
