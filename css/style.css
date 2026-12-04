@@ -261,3 +261,5 @@ table.tb{width:100%;border-collapse:collapse;font-size:14px}table.tb th,table.tb
   .home-topics { gap: 8px; }
   .home-topics .card { padding-inline: 8px; }
 }
+
+.cdd-definition { margin: 12px 0 20px; font-size: clamp(1rem, 2vw, 1.25rem); font-weight: 700; color: #fff; }
