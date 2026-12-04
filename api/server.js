@@ -9,12 +9,15 @@ const createAdministration = require('./administration');
 const createRelais = require('./relais');
 const createFiche = require('./fiche');
 const createNewsletter = require('./newsletter');
+const { createConnexionGuard, identifiantMembre, ipClient, motDePasseValide, formatSession } = require('./connexion');
 const { createSms, unSegment } = require('./sms');
 const { Pool } = require('pg');
 
 const env = process.env;
 const PORT = +env.PORT || 8096;
 const SITE_URL = (env.SITE_URL || 'https://21defis.com').replace(/\/$/, '');
+const SITE_ORIGIN = new URL(SITE_URL).origin;
+const TRUST_PROXY = env.TRUST_PROXY === 'true';
 const CONTACT_EMAIL = env.CONTACT_EMAIL || '';
 const DATA_KEY = env.DATA_KEY || '';
 const DATA_DIR = env.DATA_DIR || path.join(__dirname, '..', 'data');
@@ -70,6 +73,7 @@ const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(Strin
 const scrypt = (pw, salt) => new Promise((ok, ko) => crypto.scrypt(pw, salt, 64, (e, k) => e ? ko(e) : ok(k)));
 async function hashPw(pw) { const s = crypto.randomBytes(16); return s.toString('hex') + ':' + (await scrypt(pw, s)).toString('hex'); }
 async function checkPw(pw, stored) { const [s, h] = stored.split(':'); return same((await scrypt(pw, Buffer.from(s, 'hex'))).toString('hex'), h); }
+const connexion = createConnexionGuard({ query:(text,params)=>pool.query(text,params),hmac,checkPw });
 const okUrl = u => !u || /^https:\/\/[^\s<>"']+$/.test(u);
 const okImage = u => !u || okUrl(u) || /^public\/images\/[\w\-./]+$/.test(u);
 
@@ -101,7 +105,16 @@ function decodeFile(dataUrl, maxBytes, allowPdf) {
 }
 
 const hits = new Map();
-function limited(key, max) { const k = key + ':' + Math.floor(Date.now() / 60000), c = (hits.get(k) || 0) + 1; hits.set(k, c); if (hits.size > 8000) hits.clear(); return c > max; }
+let minute = -1;
+function limited(key,max) {
+  const now = Math.floor(Date.now()/60000);
+  if (now !== minute) { minute=now; hits.clear(); }
+  const count=hits.get(key);
+  if (count===undefined && hits.size>=8000) return true;
+  if (count>=max) return true;
+  hits.set(key,(count ?? 0)+1);
+  return false;
+}
 
 function send(res, code, obj, extra = {}) {
   const transaction = adminTransaction.getStore();
@@ -109,24 +122,38 @@ function send(res, code, obj, extra = {}) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra }); res.end(JSON.stringify(obj)); }
 function readBody(req, limit) {
   return new Promise((ok, ko) => {
-    let s = ''; req.on('data', d => { s += d; if (s.length > limit) { ko(new Error('Requête trop volumineuse.')); req.destroy(); } });
-    req.on('end', () => ok(s)); req.on('error', ko);
+    let bytes=0;
+    const chunks=[];
+    req.on('data', chunk => {
+      if (bytes>limit) return;
+      const data=Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      bytes+=data.length;
+      if (bytes>limit) {
+        chunks.length=0;
+        ko(Object.assign(new Error('Requête trop volumineuse.'),{status:413}));
+      } else chunks.push(data);
+    });
+    req.on('end',()=>{ if (bytes<=limit) ok(Buffer.concat(chunks).toString('utf8')); });
+    req.on('error',ko);
   });
 }
 const cookies = req => Object.fromEntries((req.headers.cookie || '').split(';').map(c => c.trim().split('=')).filter(c => c[0]));
-const cookieHdr = (req, token, maxAge) => ({ 'Set-Cookie': `defis_sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}` });
+const cookieHdr = (req, token, maxAge) => ({ 'Set-Cookie': `defis_sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${SITE_ORIGIN.startsWith('https:') ? '; Secure' : ''}` });
 async function startSession(req, res, membreId, code, payload) {
   const token = crypto.randomBytes(32).toString('hex');
-  await q('INSERT INTO sessions(token,membre_id,expire) VALUES($1,$2,now() + interval \'30 days\')', [sha(token), membreId]);
+  const previous = cookies(req).defis_sid;
+  await q(`WITH revoquee AS (DELETE FROM sessions WHERE token=$3)
+    INSERT INTO sessions(token,membre_id,expire) VALUES($1,$2,now()+interval '30 days')`,
+    [sha(token), membreId, formatSession.test(previous ?? '') ? sha(previous) : null]);
   send(res, code, payload, cookieHdr(req, token, SESSION_DAYS * 86400));
 }
 async function user(req) {
-  const t = cookies(req).defis_sid; if (!t) return null;
+  const t = cookies(req).defis_sid; if (!formatSession.test(t ?? '')) return null;
   return q1(`SELECT m.* FROM sessions s JOIN membres m ON m.id=s.membre_id WHERE s.token=$1 AND s.expire>now() AND m.statut NOT IN ('suspendu','bloque','supprime')`, [sha(t)]);
 }
 const isDepute = m => m && m.statut === 'valide' && m.grade !== 'membre';
 const fail = (res, code, error, extra = {}) => send(res, code, { error, ...extra });
-const administration = createAdministration({ q, q1, send, fail, clean, sha, checkPw, limited, cookies, provinces: PROVINCES, siteUrl: SITE_URL });
+const administration = createAdministration({ q, q1, send, fail, clean, sha, connexion, cookies, provinces: PROVINCES, siteUrl: SITE_URL });
 const relais = createRelais({ q, q1, user, send, fail, clean, provinces: PROVINCES });
 function photoPrivee(res, name) {
   if (!name || !/^[a-f0-9]+\.(jpg|png|webp)$/.test(name)) return fail(res,404,'Photo introuvable.');
@@ -487,7 +514,8 @@ const routes = {
     if (!m.province || !m.region) return fail(res, 400, 'Province et région sont obligatoires.');
     if (!PIECES.includes(m.piece_type)) return fail(res, 400, 'Type de pièce d’identité invalide.');
     if (m.piece.length < 4 || m.piece.length > 30) return fail(res, 400, 'Numéro de pièce d’identité invalide.');
-    if (typeof d.mot_de_passe !== 'string' || d.mot_de_passe.length < 8) return fail(res, 400, 'Mot de passe : 8 caractères minimum.');
+    if (!motDePasseValide(d.mot_de_passe) || [...d.mot_de_passe].length < 7)
+      return fail(res,400,'Le mot de passe doit contenir entre 7 et 128 caractères.');
     if (!d.charte || !d.rgpd) return fail(res, 400, 'Vous devez accepter la charte et le traitement de vos données.');
     if (d.serment !== true || d.serment_version !== SERMENT_VERSION || d.suivi_president !== true)
       return fail(res, 400, 'Acceptez le serment et l’abonnement au profil présidentiel.');
@@ -538,14 +566,17 @@ const routes = {
       throw e;
     }
   },
-  'POST /api/login': async (req, res, d, url, ip) => {
-    if (limited('login:' + ip, 12)) return fail(res, 429, 'Trop de tentatives, réessayez dans une minute.');
-    const id = clean(d.identifiant, 160).toLowerCase(), ph = normPhone(id);
-    const m = await q1('SELECT * FROM membres WHERE lower(email)=$1 OR numero=$2 OR telephone=$3 LIMIT 1', [id, /^\d{1,12}$/.test(id) ? id : '-1', ph || '-']);
-    if (!m || ['suspendu','bloque','supprime'].includes(m.statut) || typeof d.mot_de_passe !== 'string' || !(await checkPw(d.mot_de_passe, m.mot_de_passe))) return fail(res, 401, 'Identifiant ou mot de passe incorrect.');
-    await startSession(req, res, m.id, 200, { ok: true });
+  'POST /api/login': async (req,res,d,url,ip) => {
+    const numero = identifiantMembre(d.numero ?? d.identifiant);
+    const delai = await connexion.delai('membre',ip,numero);
+    if (delai) return send(res,429,{error:'Trop de tentatives. Réessayez dans quelques minutes.'},{'Retry-After':String(delai)});
+    const m = numero ? await q1('SELECT id,statut,mot_de_passe FROM membres WHERE numero=$1',[numero]) : null;
+    const correct = await connexion.verifie(d.mot_de_passe,m?.mot_de_passe);
+    if (!correct || !m || ['suspendu','bloque','supprime'].includes(m.statut))
+      return fail(res,401,'Numéro de membre ou mot de passe incorrect.');
+    await startSession(req,res,m.id,200,{ok:true});
   },
-  'POST /api/logout': async (req, res) => { const t = cookies(req).defis_sid; if (t) await q('DELETE FROM sessions WHERE token=$1 RETURNING token', [sha(t)]); send(res, 200, { ok: true }, cookieHdr(req, '', 0)); },
+  'POST /api/logout': async (req, res) => { const t = cookies(req).defis_sid; if (formatSession.test(t ?? '')) await q('DELETE FROM sessions WHERE token=$1 RETURNING token', [sha(t)]); send(res, 200, { ok: true }, cookieHdr(req, '', 0)); },
 
   /* ---------- Espace membre ---------- */
   'GET /api/moi': async (req, res) => {
@@ -876,14 +907,14 @@ const routes = {
 
 http.createServer(async (req, res) => {
   try {
-    const url = new URL(req.url, 'http://x'), key = req.method + ' ' + url.pathname, ip = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress;
+    const url = new URL(req.url, 'http://x'), key = req.method + ' ' + url.pathname, ip = ipClient(req,TRUST_PROXY);
     const h = routes[key];
     if (!h) return fail(res, 404, 'Introuvable');
     const adminRequest = url.pathname.startsWith('/api/admin/');
-    if (adminRequest || url.pathname.startsWith('/api/newsletter/') || url.pathname.startsWith('/api/relais/') || ['/api/profil/suggestion','/api/moi/portrait','/api/moi/nationalite'].includes(url.pathname)) {
-      if (req.method === 'POST' && (req.headers['sec-fetch-site'] === 'cross-site' ||
-          (req.headers.origin && req.headers.origin !== new URL(SITE_URL).origin))) return fail(res, 403, 'Origine non autorisée.');
-    }
+    if (req.method === 'POST' && key !== 'POST /api/webhooks/cashpay' &&
+        (req.headers['sec-fetch-site'] === 'cross-site' ||
+         (req.headers.origin && req.headers.origin !== SITE_ORIGIN)))
+      return fail(res,403,'Origine non autorisée.');
     if (adminRequest && key !== 'POST /api/admin/connexion') {
       req.admin = await administration.account(req);
       if (!req.admin) return fail(res, 401, 'Connexion requise.');
@@ -892,16 +923,32 @@ http.createServer(async (req, res) => {
     }
     let data = null, raw = '';
     if (req.method === 'POST') {
-      if (!(req.headers['content-type'] || '').startsWith('application/json')) return fail(res, 415, 'JSON requis');
+      if (!/^application\/json(?:[ \t]*;|$)/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'JSON requis');
       if (limited('post:' + ip, 120)) return fail(res, 429, 'Trop de requêtes, réessayez dans une minute.');
-      raw = await readBody(req, url.pathname === '/api/adhesion' ? 11 * 1048576 : ['/api/depute/photo','/api/moi/portrait'].includes(url.pathname) ? 3 * 1048576 : 400000);
+      const login = ['/api/login','/api/admin/connexion'].includes(url.pathname);
+      raw = await readBody(req, login ? 4096 : url.pathname === '/api/adhesion' ? 11 * 1048576 : ['/api/depute/photo','/api/moi/portrait'].includes(url.pathname) ? 3 * 1048576 : 400000);
       try { data = JSON.parse(raw || '{}'); if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(); } catch { return fail(res, 400, 'JSON invalide'); }
+    }
+    if (key === 'POST /api/admin/connexion') {
+      const email = typeof data.email==='string' ? clean(data.email,180).toLowerCase() : '';
+      const delai = await connexion.delai('administration',ip,email);
+      if (delai) return send(res,429,{error:'Trop de tentatives. Réessayez dans quelques minutes.'},{'Retry-After':String(delai)});
     }
     if ((adminRequest && req.method === 'POST') || ['POST /api/candidature','POST /api/relais/nommer','POST /api/relais/affiliation','POST /api/relais/promouvoir'].includes(key)) await transactionWrite(h, req, res, data, url, ip, raw);
     else await h(req, res, data, url, ip, raw);
-  } catch (e) { console.error(e); if (!res.headersSent) fail(res, 500, e.message === 'Requête trop volumineuse.' ? e.message : 'Erreur serveur'); }
+  } catch (e) {
+    if (e.status===413) { if (!res.headersSent) fail(res,413,e.message); return; }
+    console.error(e.code ? 'Erreur API : '+e.code : 'Erreur API : '+e.name);
+    if (!res.headersSent) fail(res,500,'Erreur serveur');
+  }
 }).listen(PORT, '127.0.0.1', async () => {
   console.log('CDD ASBL API sur 127.0.0.1:' + PORT);
   await q(`UPDATE campagne_envois SET statut='attente' WHERE statut='envoi' AND sms_requete IS NULL AND nouvel_essai<=now() RETURNING id`).catch(e => console.error('Base de données :', e.message));
+  const purgeConnexion = () => q(`WITH membres_expires AS (DELETE FROM sessions WHERE expire<=now()),
+    admin_expires AS (DELETE FROM sessions_admin WHERE expire<=now())
+    DELETE FROM limites_connexion WHERE fenetre<now()-interval '1 day'`)
+    .catch(error=>console.error('Nettoyage des sessions :', error.message));
+  await purgeConnexion();
+  setInterval(purgeConnexion,3600000).unref();
   setInterval(worker, WORKER_MS);
 });

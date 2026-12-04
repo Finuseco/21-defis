@@ -1,6 +1,8 @@
 # Déploiement — CDD ASBL
 
 ## 1. Base de données PostgreSQL
+
+Pour une installation depuis Adminer, importez [db/schema.sql](db/schema.sql) dans la base PostgreSQL sélectionnée. Voir [le guide de la base](db/README.md).
 ```bash
 sudo -u postgres createuser defis --pwprompt
 sudo -u postgres createdb defis -O defis
@@ -33,13 +35,14 @@ server {
   root /var/www/21defis;  index index.html;
   client_max_body_size 10m;                 # capture de pièce d'identité
   location ^~ /api/ { proxy_pass http://127.0.0.1:8096; proxy_set_header X-Forwarded-For $remote_addr; proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto $scheme; }
-  location ~ ^/(data|private|db|\.git|node_modules)  { deny all; }
+  location ~ /\.(?!well-known(?:/|$)) { deny all; }
+  location ~ ^/(?:data|private|db|node_modules)(?:/|$) { deny all; }
   location ~* \.(md|sql|json)$ { deny all; }
-  location /public/data/ { allow all; }
 }
 ```
 
 ## 4. Configuration à fournir (dans `.env`)
+- **Nginx** : activez `TRUST_PROXY=true` avec la configuration ci-dessus pour limiter les connexions par IP cliente. Configurez le certificat HTTPS et laissez l’API écouter sur `127.0.0.1`.
 - **Domaine** : `SITE_URL`.
 - **CashPay All** : `CASHPAY_API_KEY`, `CASHPAY_API_SECRET`. Enregistrer dans le tableau de bord CashPay le webhook `https://votre-domaine.com/api/webhooks/cashpay`. Les SMS passent par la même clé (solde SMS du compte CashPay).
 - **E-mail** : `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` et `MAIL_FROM` pour la boîte du domaine.

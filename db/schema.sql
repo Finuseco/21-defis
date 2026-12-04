@@ -1,8 +1,12 @@
 -- =====================================================================
 --  CDD ASBL — Base de données PostgreSQL (version 14+)
---  Installation :  createdb defis && psql defis -f db/schema.sql
---  Fichier idempotent : peut être relancé sans casser les données.
+--  Installation : importer ce fichier dans une base PostgreSQL via Adminer.
+--  Également : psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/schema.sql
+--  Une seule transaction. Réimportable sur le schéma de cette application.
+--  Les données personnelles et les mots de passe réels sont absents.
 -- =====================================================================
+
+BEGIN;
 
 -- Numéro de membre : commence à 10000 (5 chiffres) et grandit sans limite (6, 7 chiffres…)
 CREATE SEQUENCE IF NOT EXISTS membre_numero_seq START 10000;
@@ -306,7 +310,6 @@ BEGIN
 END $$;
 
 -- Administration et rédaction. Le grade public reste distinct du rôle interne.
-BEGIN;
 ALTER TABLE membres DROP CONSTRAINT IF EXISTS membres_statut_check;
 ALTER TABLE membres ADD CONSTRAINT membres_statut_check
   CHECK (statut IN ('en_attente','valide','refuse','suspendu','bloque','supprime'));
@@ -351,10 +354,8 @@ CREATE TABLE IF NOT EXISTS suggestions_profils (
   cree_le TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS suggestions_profils_etat_idx ON suggestions_profils(traitee, id DESC);
-COMMIT;
 
 -- Adhésion, engagement et certification après examen du dossier.
-BEGIN;
 ALTER TABLE membres DROP CONSTRAINT IF EXISTS membres_grade_check;
 ALTER TABLE membres ADD CONSTRAINT membres_grade_check
   CHECK (grade IN ('membre','depute','gouverneur','coordinateur','candidat'));
@@ -402,9 +403,7 @@ DROP INDEX IF EXISTS candidature_en_cours;
 CREATE UNIQUE INDEX IF NOT EXISTS candidature_attente_unique ON candidatures(membre_id) WHERE statut='en_attente';
 CREATE INDEX IF NOT EXISTS candidatures_certification_idx ON candidatures(membre_id,fonction) WHERE statut='retenue' AND verifie;
 CREATE INDEX IF NOT EXISTS candidatures_examine_par_idx ON candidatures(examine_par);
-COMMIT;
 
-BEGIN;
 ALTER TABLE campagne_envois ADD COLUMN IF NOT EXISTS sms_requete JSONB;
 ALTER TABLE campagne_envois ADD COLUMN IF NOT EXISTS sms_operation TEXT;
 ALTER TABLE campagne_envois ADD COLUMN IF NOT EXISTS nouvel_essai TIMESTAMPTZ NOT NULL DEFAULT now();
@@ -424,9 +423,7 @@ CREATE TABLE IF NOT EXISTS notifications_adhesion (
 );
 CREATE INDEX IF NOT EXISTS notifications_adhesion_file_idx ON notifications_adhesion(canal,nouvel_essai,id)
   WHERE statut IN ('attente','envoi');
-COMMIT;
 
-BEGIN;
 CREATE TABLE IF NOT EXISTS nominations_relais (
   id BIGSERIAL PRIMARY KEY,
   membre_id BIGINT NOT NULL REFERENCES membres(id),
@@ -464,18 +461,14 @@ ALTER TABLE notifications_adhesion ADD COLUMN IF NOT EXISTS nomination_id BIGINT
 ALTER TABLE notifications_adhesion DROP CONSTRAINT IF EXISTS notifications_adhesion_membre_id_canal_key;
 CREATE UNIQUE INDEX IF NOT EXISTS notification_adhesion_unique ON notifications_adhesion(membre_id,canal) WHERE nomination_id IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS notification_nomination_unique ON notifications_adhesion(nomination_id,canal) WHERE nomination_id IS NOT NULL;
-COMMIT;
 
-BEGIN;
 ALTER TABLE membres ADD COLUMN IF NOT EXISTS portrait_fichier TEXT;
 ALTER TABLE nominations_relais ADD COLUMN IF NOT EXISTS delegation_depute BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE nominations_relais ADD COLUMN IF NOT EXISTS delegation_par BIGINT REFERENCES comptes_admin(id);
 ALTER TABLE nominations_relais ADD COLUMN IF NOT EXISTS delegation_le TIMESTAMPTZ;
 ALTER TABLE candidatures ADD COLUMN IF NOT EXISTS examine_par_relais BIGINT REFERENCES nominations_relais(id);
 CREATE INDEX IF NOT EXISTS candidatures_examine_relais_idx ON candidatures(examine_par_relais);
-COMMIT;
 
-BEGIN;
 ALTER TABLE membres ADD COLUMN IF NOT EXISTS nationalite TEXT;
 
 CREATE TABLE IF NOT EXISTS newsletter_abonnements (
@@ -500,4 +493,39 @@ CREATE TABLE IF NOT EXISTS newsletter_envois (
 );
 CREATE INDEX IF NOT EXISTS newsletter_envois_file_idx ON newsletter_envois(prochain_essai,article_id,abonne_id)
   WHERE statut IN ('attente','envoi');
+
+-- Préserve les dossiers existants tout en exigeant une empreinte pour les nouveaux comptes.
+ALTER TABLE membres DROP CONSTRAINT IF EXISTS membres_empreinte_scrypt_check;
+ALTER TABLE membres ADD CONSTRAINT membres_empreinte_scrypt_check
+  CHECK (mot_de_passe ~ '^[a-f0-9]{32}:[a-f0-9]{128}$') NOT VALID;
+
+-- Compteurs persistants, sans adresse IP ni identifiant en clair.
+CREATE TABLE IF NOT EXISTS limites_connexion (
+  cle TEXT NOT NULL CHECK (cle ~ '^[a-f0-9]{64}$'),
+  fenetre TIMESTAMPTZ NOT NULL,
+  tentatives INTEGER NOT NULL DEFAULT 1 CHECK (tentatives>0),
+  PRIMARY KEY (cle,fenetre)
+);
+CREATE INDEX IF NOT EXISTS limites_connexion_fenetre_idx ON limites_connexion(fenetre);
+CREATE INDEX IF NOT EXISTS sessions_expire_idx ON sessions(expire);
+CREATE INDEX IF NOT EXISTS sessions_membre_idx ON sessions(membre_id);
+CREATE INDEX IF NOT EXISTS sessions_admin_compte_idx ON sessions_admin(compte_id);
+CREATE INDEX IF NOT EXISTS membres_parrain_idx ON membres(parrain_id) WHERE parrain_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS candidatures_membre_idx ON candidatures(membre_id);
+CREATE INDEX IF NOT EXISTS journal_admin_compte_idx ON journal_admin(compte_id);
+CREATE INDEX IF NOT EXISTS articles_auteur_idx ON articles(auteur_id);
+CREATE INDEX IF NOT EXISTS suggestions_profils_auteur_idx ON suggestions_profils(membre_id);
+CREATE INDEX IF NOT EXISTS suggestions_profils_profil_idx ON suggestions_profils(profil_id);
+CREATE INDEX IF NOT EXISTS nominations_relais_membre_idx ON nominations_relais(membre_id);
+CREATE INDEX IF NOT EXISTS nominations_relais_admin_idx ON nominations_relais(nomme_par_admin);
+CREATE INDEX IF NOT EXISTS nominations_relais_auteur_idx ON nominations_relais(nomme_par_membre);
+CREATE INDEX IF NOT EXISTS nominations_relais_delegation_idx ON nominations_relais(delegation_par);
+CREATE INDEX IF NOT EXISTS newsletter_envois_abonne_idx ON newsletter_envois(abonne_id,article_id);
+
 COMMIT;
+
+-- PREMIER ADMINISTRATEUR VIA ADMINER (à exécuter séparément).
+-- Générez l'empreinte scrypt avec api/empreinte-admin.js, puis remplacez les
+-- trois valeurs dans la requête suivante. N'insérez jamais le mot de passe.
+-- INSERT INTO comptes_admin(nom,email,mot_de_passe,role)
+-- VALUES ('NOM_ADMIN',lower('EMAIL_ADMIN'),'EMPREINTE_SCRYPT','administrateur');

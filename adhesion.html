@@ -37,12 +37,18 @@
   <label class="check"><input type="checkbox" name="suivi_president" required><span id="suivi-president">Je suis automatiquement le profil présidentiel à l’inscription.</span></label>
  </fieldset>
  <div class="field"><label for="msg" data-i18n="a.msg">Pourquoi rejoignez-vous le mouvement ? (facultatif)</label><textarea id="msg" name="message" rows="4"></textarea></div>
+ <fieldset class="idbox"><legend>Connexion à votre compte</legend>
+  <div class="field"><label for="adhesion-password">Mot de passe (7 caractères minimum)</label>
+  <input id="adhesion-password" name="mot_de_passe" type="password" minlength="7" maxlength="256" autocomplete="new-password" required aria-describedby="adhesion-password-help"></div>
+  <p id="adhesion-password-help" class="hint">Votre numéro de membre vous sera attribué à l’inscription. Gardez-le pour vous connecter avec ce mot de passe.</p>
+ </fieldset>
+ <label class="check"><input type="checkbox" name="accepte_messages"><span>Je souhaite recevoir les communications du CDD ASBL et des responsables que je suis.</span></label>
  <label class="check"><input type="checkbox" name="charte" required><span data-i18n="a.ch">J'adhère aux valeurs et aux statuts du parti CDD ASBL.</span></label>
  <label class="check"><input type="checkbox" name="rgpd" required><span data-i18n="a.rg">J'accepte que mes données soient utilisées pour gérer mon adhésion. Je peux demander leur suppression à tout moment.</span></label>
  <button class="btn btn-red" type="submit"><i class="fa-solid fa-paper-plane"></i> <span data-i18n="a.send">Envoyer ma demande</span></button>
  <p id="form-status" role="status" style="margin-top:14px;font-weight:600"></p>
 </form>
-<div id="done" style="display:none"><div class="card" style="text-align:center"><div class="ico" style="margin:0 auto 16px"><i class="fa-solid fa-circle-check"></i></div><h3 data-i18n="a.ok">Bienvenue dans le mouvement !</h3><p data-i18n="a.okd">Votre numéro de membre :</p><p id="done-num" style="font-size:44px;font-weight:900;color:var(--blue);letter-spacing:4px"></p><p style="margin-bottom:18px" data-i18n="a.okn">Votre carte et les défis du CDD ASBL seront disponibles dans votre espace dès la validation de votre adhésion.</p><a class="btn btn-primary" href="espace.html">Accéder à mon espace membre</a> <a class="btn btn-outline" href="fiche-adhesion.html">Ma fiche d’adhésion</a></div></div></div>
+<div id="done" style="display:none"><div class="card" style="text-align:center"><div class="ico" style="margin:0 auto 16px"><i class="fa-solid fa-circle-check"></i></div><h3 data-i18n="a.ok">Bienvenue dans le mouvement !</h3><p data-i18n="a.okd">Votre numéro de membre, à utiliser pour vous connecter :</p><p id="done-num" style="font-size:44px;font-weight:900;color:var(--blue);letter-spacing:4px"></p><p style="margin-bottom:18px" data-i18n="a.okn">Votre carte et les défis du CDD ASBL seront disponibles dans votre espace dès la validation de votre adhésion.</p><a class="btn btn-primary" href="espace.html">Accéder à mon espace membre</a> <a class="btn btn-outline" href="fiche-adhesion.html">Ma fiche d’adhésion</a></div></div></div>
 <aside id="soutien" class="grid"><div class="card"><div class="ico"><i class="fa-solid fa-gift"></i></div><h3 data-i18n="a.b">Avantages des membres</h3><p data-i18n="a.bd">Espace membre personnel · carte numérotée · accès aux défis du CDD ASBL · accès aux réunions de votre province · formations et ateliers · vote aux assemblées · possibilité de candidater comme député du parti · informations en priorité.</p></div>
 <div class="card"><div class="ico"><i class="fa-solid fa-hand-holding-heart"></i></div><h3 data-i18n="a.sup">Soutenir le mouvement</h3><p data-i18n="a.supd">[À compléter] Modalités de cotisation et de don (virement, mobile money, etc.).</p></div></aside>
 </div></section>

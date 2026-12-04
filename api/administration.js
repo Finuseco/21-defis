@@ -1,6 +1,6 @@
 const crypto = require('node:crypto');
 
-module.exports = function administration({ q, q1, send, fail, clean, sha, checkPw, limited, cookies, provinces, siteUrl }) {
+module.exports = function administration({ q, q1, send, fail, clean, sha, connexion, cookies, provinces, siteUrl }) {
   const cookieName = 'defis_admin_sid';
   const sessionSeconds = 8 * 3600;
   const cookie = (token, age) => ({
@@ -72,17 +72,14 @@ module.exports = function administration({ q, q1, send, fail, clean, sha, checkP
   return {
     account, dashboard,
     routes: {
-      'POST /api/admin/connexion': async (req, res, d, url, ip) => {
-        const email = clean(d.email, 180).toLowerCase();
-        if (limited('admin-ip:' + ip, 12) || limited('admin-email:' + email, 8)) return fail(res, 429, 'Réessayez dans une minute.');
+      'POST /api/admin/connexion': async (req,res,d) => {
+        const email = typeof d.email==='string' ? clean(d.email,180).toLowerCase() : '';
         const a = await q1('SELECT * FROM comptes_admin WHERE lower(email)=$1 AND actif', [email]);
-        if (typeof d.mot_de_passe !== 'string' || d.mot_de_passe.length > 128) return fail(res, 401, 'Identifiants incorrects.');
-        const valid = await checkPw(d.mot_de_passe, a?.mot_de_passe ?? '0'.repeat(32) + ':' + '0'.repeat(128));
+        const valid = await connexion.verifie(d.mot_de_passe,a?.mot_de_passe);
         if (!a || !valid) return fail(res, 401, 'Identifiants incorrects.');
         const token = crypto.randomBytes(32).toString('hex');
         const previous = cookies(req)[cookieName];
         if (previous) await q('DELETE FROM sessions_admin WHERE token=$1', [sha(previous)]);
-        await q('DELETE FROM sessions_admin WHERE expire<=now()');
         await q("INSERT INTO sessions_admin (token,compte_id,expire) VALUES ($1,$2,now()+interval '8 hours')", [sha(token), a.id]);
         await q("INSERT INTO journal_admin (compte_id,acteur,action) VALUES ($1,$2,'Connexion')", [a.id, a.nom]);
         send(res, 200, { nom: a.nom, role: a.role }, cookie(token, sessionSeconds));
