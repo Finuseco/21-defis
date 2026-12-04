@@ -108,3 +108,11 @@ Depuis **Administration → Relais et nominations**, cliquez sur une province ou
 ## 11. Vues de pilotage
 
 La direction générale dispose de la vue des 26 provinces dans **Relais et nominations**. Les cartes signalent les présidences non renseignées et les provinces sans ambassadeur actif. Le président national et le vice-président national retrouvent les totaux et l’activité nationale en lecture seule depuis **Mon réseau**. Les responsables provinciaux voient uniquement leur province, et les ambassadeurs suivent leurs affiliations, abonnements, promotions et campagnes dans leur propre périmètre. Les contacts privés restent dans l’espace personnel et l’administration.
+
+## 12. Fiches d’adhésion et newsletter
+
+Appliquez le schéma PostgreSQL et installez les dépendances avant le redémarrage de l’API. Configurez `SITE_URL=https://cdd.cd` lorsque le domaine est actif, ainsi que `CONTACT_EMAIL` lorsqu’une boîte professionnelle est disponible. Le QR utilise le domaine configuré. Une fiche générée avant un changement de domaine ne doit être conservée telle quelle que si l’ancienne URL reste joignable.
+
+Le PDF et l’aperçu imprimable sont réservés au titulaire de la session. La fiche indique le grade et la fonction active au moment de l’édition. Les anciennes adhésions sans nationalité indiquent « Non renseignée » jusqu’à la saisie dans **Mon profil**. La vérification par QR consulte l’état actuel à l’aide d’un code signé, sans afficher l’identité ni les coordonnées. Le code-barres Code 128 contient uniquement le numéro de membre.
+
+La newsletter envoie un lien de confirmation avant tout abonnement. Chaque première publication alimente la file d’envoi des abonnés confirmés. Les envois et confirmations nécessitent le SMTP configuré et les e-mails contiennent un lien de désabonnement distinct des campagnes.

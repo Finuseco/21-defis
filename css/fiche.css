@@ -1,0 +1,30 @@
+body { background: #f1f4fb; }
+[hidden] { display: none !important; }
+.fiche-page { max-width: 880px; margin: auto; padding: 28px 20px 50px; }
+.fiche-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 15px; }
+.fiche { background: #fff; border-radius: 18px; overflow: hidden; box-shadow: 0 16px 38px #0b1a5220; border: 1px solid #d9e1f3; }
+.fiche-entete { display: flex; align-items: center; gap: 18px; padding: 22px 30px; color: #fff; background:#0b1a52; border-bottom: 5px solid;
+  border-image: linear-gradient(90deg,#1f3a9c 33%,#f7d618 33% 66%,#ce1126 66%) 1; }
+.fiche-entete img { width: clamp(65px, 14vw, 100px); height: auto; flex: none; }
+.fiche-marque { font-size: clamp(22px,5vw,36px); font-weight: 850; }
+#fiche-contact { color: #e3ebff; font-size: .88rem; overflow-wrap: anywhere; }
+.fiche-contenu { padding: clamp(16px,4vw,32px); }
+.fiche-contenu h1 { font-size: clamp(26px,5vw,38px); }
+.fiche-description { margin: 3px 0 18px; }
+#fiche-champs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+#fiche-champs>div { background: #edf2fc; border-radius: 8px; padding: 8px 12px; overflow-wrap: anywhere; }
+#fiche-champs dt { font-size: .8rem; color: #465477; }
+#fiche-champs dd { font-weight: 750; }
+.fiche-codes { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,2fr); gap: 12px; align-items: center; margin-top: 22px; padding-top: 15px; border-top: 1px solid #d9e1f3; }
+.fiche-codes figure { margin: 0; text-align: center; }
+.fiche-codes img { height: auto; object-fit: contain; margin: auto; }
+#fiche-barcode { max-width: min(100%,330px); }
+#fiche-numero { font-size: 1rem; font-weight: 750; }
+.fiche-pied { margin-top: 14px; text-align: center; font-size: .8rem; color: #465477; background: transparent; padding: 0; }
+@media print {
+  @page { size: A4; margin: 10mm; }
+  body { background:#fff; }
+  .fiche-page { width:100%; max-width:none; padding:0; }
+  .fiche-actions, #fiche-erreur { display:none; }
+  .fiche { box-shadow:none; break-inside:avoid; print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+}

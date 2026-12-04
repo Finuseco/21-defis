@@ -7,12 +7,15 @@ const crypto = require('node:crypto');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const createAdministration = require('./administration');
 const createRelais = require('./relais');
+const createFiche = require('./fiche');
+const createNewsletter = require('./newsletter');
 const { createSms, unSegment } = require('./sms');
 const { Pool } = require('pg');
 
 const env = process.env;
 const PORT = +env.PORT || 8096;
 const SITE_URL = (env.SITE_URL || 'https://21defis.com').replace(/\/$/, '');
+const CONTACT_EMAIL = env.CONTACT_EMAIL || '';
 const DATA_KEY = env.DATA_KEY || '';
 const DATA_DIR = env.DATA_DIR || path.join(__dirname, '..', 'data');
 const CASHPAY_BASE = (env.CASHPAY_BASE || 'https://api.cashpay-all.com').replace(/\/$/, '');
@@ -188,7 +191,7 @@ async function stats(province) {
   const total = rows.reduce((a, r) => ({ membres: a.membres + r.membres, deputes: a.deputes + r.deputes }), { membres: 0, deputes: 0 });
   return province ? provinces.find(p => p.province === province) : { ...total, provinces };
 }
-const moiOut = m => ({ numero: +m.numero, prenom: m.prenom, nom: m.nom, postnom: m.postnom, email: m.email, telephone: m.telephone, type: m.type, province: m.province, region: m.region, statut: m.statut, grade: m.grade,
+const moiOut = m => ({ nationalite: m.nationalite, numero: +m.numero, prenom: m.prenom, nom: m.nom, postnom: m.postnom, email: m.email, telephone: m.telephone, type: m.type, province: m.province, region: m.region, statut: m.statut, grade: m.grade,
   age: ageOf(m.date_naissance), accepte_messages: m.accepte_messages, code: m.code_parrainage, cree_le: m.cree_le, valide_le: m.valide_le });
 
 /* ---------------- Audiences de campagne ---------------- */
@@ -229,7 +232,7 @@ const smsConfigured = () => !!CASHPAY_API_KEY;
 const emailConfigured = () => !!(env.SMTP_HOST && env.MAIL_FROM && env.SMTP_USER && env.SMTP_PASS);
 const campaignSms = (message, signature) => `${message}\n- ${signature}`;
 let mailer = null;
-async function sendMail(to, subject, text, { transactionnel = false, messageId } = {}) {
+async function sendMail(to, subject, text, { transactionnel = false, messageId, unsubscribeLink } = {}) {
   if (!mailer) {
     const nm = require('nodemailer');
     const port = +env.SMTP_PORT || 587;
@@ -237,13 +240,13 @@ async function sendMail(to, subject, text, { transactionnel = false, messageId }
     mailer = nm.createTransport({ host: env.SMTP_HOST, port, secure, requireTLS: !secure,
       auth: { user: env.SMTP_USER, pass: env.SMTP_PASS }, connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000 });
   }
-  const tok = hmac('unsub:' + to.toLowerCase()), link = `${SITE_URL}/api/desabonner?e=${encodeURIComponent(to)}&t=${tok}`;
+  const tok = hmac('unsub:' + to.toLowerCase()), link = unsubscribeLink || `${SITE_URL}/api/desabonner?e=${encodeURIComponent(to)}&t=${tok}`;
   const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;border:1px solid #dde2f2;border-radius:14px;overflow:hidden">
 <div style="background:#0b1a52;color:#fff;padding:18px 22px;font-weight:800;font-size:18px">CDD ASBL — pour un Congo futur et prospère</div>
 <div style="height:5px;background:linear-gradient(90deg,#1f3a9c 33%,#f7d618 33% 66%,#ce1126 66%)"></div>
 <div style="padding:24px 22px;color:#1c2547;font-size:16px;line-height:1.6">${esc(text).replace(/\n/g, '<br>')}</div>
-${transactionnel ? '' : `<div style="padding:14px 22px;background:#f4f6fc;color:#4f5b86;font-size:12px">Vous recevez ce message car vous êtes membre ou contact du CDD ASBL. <a href="${esc(link)}" style="color:#1f3a9c">Se désabonner</a></div>`}</div>`;
+${transactionnel ? '' : `<div style="padding:14px 22px;background:#f4f6fc;color:#4f5b86;font-size:12px">${unsubscribeLink ? 'Vous recevez la newsletter du CDD ASBL.' : 'Vous recevez ce message car vous êtes membre ou contact du CDD ASBL.'} <a href="${esc(link)}" style="color:#1f3a9c">Se désabonner</a></div>`}</div>`;
   const info = await mailer.sendMail({ from: env.MAIL_FROM, to, subject, messageId, html,
     text: transactionnel ? text : text + `\n\nSe désabonner : ${link}`,
     ...(transactionnel ? {} : { headers: { 'List-Unsubscribe': `<${link}>` } }) });
@@ -256,6 +259,9 @@ async function cashpayCheckout(p) {
   if (!r.ok || !j.success || !j.redirectUrl) throw new Error(j.error || 'Paiement indisponible (' + r.status + ')');
   return j;
 }
+
+const newsletter = createNewsletter({ q,q1,user,send,fail,clean,sha,hmac,same,limited,emailConfigured,sendMail,siteUrl:SITE_URL });
+const fiches = createFiche({ q1,user,send,fail,hmac,same,limited,siteUrl:SITE_URL,contact:CONTACT_EMAIL });
 
 /* ---------------- Worker d'envoi progressif ---------------- */
 async function sendWelcome(channel) {
@@ -312,6 +318,7 @@ async function worker() {
     for (const [canal, batch, ok] of [['sms', SMS_BATCH, smsConfigured()], ['email', EMAIL_BATCH, emailConfigured()]]) {
       if (!ok) continue;
       await sendWelcome(canal);
+      if (canal==='email') await newsletter.worker();
       const rows = await q(`UPDATE campagne_envois SET statut='envoi', nouvel_essai=now()+interval '20 minutes' WHERE id IN (
         SELECT e.id FROM campagne_envois e JOIN campagnes c ON c.id=e.campagne_id JOIN membres m ON m.id=c.depute_id
         WHERE c.canal=$1 AND e.nouvel_essai<=now() AND (
@@ -369,6 +376,8 @@ async function photoRelais(req,res,d,url) {
 const routes = {
   ...administration.routes,
   ...relais.routes,
+  ...fiches,
+  ...newsletter.routes,
   'GET /api/relais/national': async (req,res) => {
     const actor = await relais.access(req);
     if (!['president_national','vice_national'].includes(actor?.fonction)) return fail(res,403,'Vue réservée à la présidence nationale.');
@@ -376,6 +385,14 @@ const routes = {
   },
   'GET /api/admin/relais/photo': photoRelais,
   'GET /api/relais/photo': photoRelais,
+  'POST /api/moi/nationalite': async (req,res,d) => {
+    const m = await user(req);
+    if (!m) return fail(res,401,'Connexion requise.');
+    const nationalite = clean(d.nationalite,80);
+    if (!nationalite) return fail(res,400,'Renseignez votre nationalité.');
+    await q("UPDATE membres SET nationalite=$1 WHERE id=$2 AND statut NOT IN ('suspendu','bloque','supprime')",[nationalite,m.id]);
+    send(res,200,{nationalite});
+  },
   'GET /api/moi/portrait': async (req,res) => {
     const m = await user(req);
     if (!m) return fail(res,401,'Connexion requise.');
@@ -465,6 +482,8 @@ const routes = {
     if (!m.telephone) return fail(res, 400, 'Numéro de téléphone invalide (avec indicatif, ex. +243…).');
     if (!dn || isNaN(new Date(dn))) return fail(res, 400, 'Date de naissance invalide.');
     const age = ageOf(dn); if (age < MIN_AGE) return fail(res, 400, `L’adhésion est réservée aux personnes de ${MIN_AGE} ans et plus.`); if (age > 120) return fail(res, 400, 'Date de naissance invalide.');
+    const nationalite = clean(d.nationalite,80);
+    if (!nationalite) return fail(res,400,'Renseignez votre nationalité.');
     if (!m.province || !m.region) return fail(res, 400, 'Province et région sont obligatoires.');
     if (!PIECES.includes(m.piece_type)) return fail(res, 400, 'Type de pièce d’identité invalide.');
     if (m.piece.length < 4 || m.piece.length > 30) return fail(res, 400, 'Numéro de pièce d’identité invalide.');
@@ -497,9 +516,9 @@ const routes = {
         if (!president) return fail(res, 503, 'Le profil présidentiel doit être configuré avant l’ouverture des adhésions.');
         fs.writeFileSync(fpath, file.buf, { mode: 0o600 });
         fs.writeFileSync(path.join(DATA_DIR,'photos',portraitName),portrait.buf,{mode:0o600});
-        const r = await q1(`INSERT INTO membres(prenom,nom,postnom,date_naissance,email,telephone,pays,province,region,ville,piece_type,piece_hash,piece_chiffre,piece_masque,piece_fichier,type,message,mot_de_passe,accepte_messages,portrait_fichier)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id, numero::text AS numero`,
-          [m.prenom, m.nom, m.postnom, dn, m.email, m.telephone, m.pays, m.province, m.region, m.ville, m.piece_type, pieceHash, encrypt(m.piece), '••••' + m.piece.slice(-4), fname, m.type, m.message, motDePasse, !!d.accepte_messages,portraitName]);
+        const r = await q1(`INSERT INTO membres(prenom,nom,postnom,date_naissance,email,telephone,pays,province,region,ville,piece_type,piece_hash,piece_chiffre,piece_masque,piece_fichier,type,message,mot_de_passe,accepte_messages,portrait_fichier,nationalite)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id, numero::text AS numero`,
+          [m.prenom, m.nom, m.postnom, dn, m.email, m.telephone, m.pays, m.province, m.region, m.ville, m.piece_type, pieceHash, encrypt(m.piece), '••••' + m.piece.slice(-4), fname, m.type, m.message, motDePasse, !!d.accepte_messages,portraitName,nationalite]);
         await q('INSERT INTO affiliations_relais(membre_id,nomination_id,parrain_id) VALUES($1,$2,$3)', [r.id,branche.id,branche.parrain || null]);
         await q('INSERT INTO engagements_adhesion(membre_id,profil_president_id,version,texte) VALUES($1,$2,$3,$4)', [r.id,president.id,SERMENT_VERSION,SERMENT_ADHESION]);
         await q('INSERT INTO reponses_adhesion(membre_id,motif_code) SELECT $1,unnest($2::text[])', [r.id,d.motifs]);
@@ -840,10 +859,12 @@ const routes = {
     if (!a.titre || !a.contenu) return fail(res, 400, 'Titre et contenu requis.');
     if (!okImage(a.image)) return fail(res, 400, 'Image : lien https:// ou public/images/…');
     let id = d.id;
+    const dejaDate = id ? (await q1('SELECT publie_le FROM articles WHERE id=$1 FOR UPDATE',[+id]))?.publie_le : null;
     if (id) { if (!await q1(`UPDATE articles SET titre=$1,categorie=$2,resume=$3,contenu=$4,image=$5,publie=$6,publie_le=CASE WHEN $6 THEN COALESCE(publie_le, now()) ELSE publie_le END WHERE id=$7 AND ($8::boolean OR (auteur_id=$9 AND NOT publie)) RETURNING id`, [a.titre, a.categorie, a.resume, a.contenu, a.image, a.publie, +d.id, req.admin.role === 'administrateur', req.admin.id])) return fail(res, 404, 'Introuvable'); }
     else id = (await q1(`INSERT INTO articles(titre,categorie,resume,contenu,image,publie,publie_le,auteur,auteur_id)
       VALUES($1,$2,$3,$4,$5,$6,CASE WHEN $6 THEN now() ELSE NULL END,$7,$8) RETURNING id`,
       [a.titre, a.categorie, a.resume, a.contenu, a.image, a.publie, req.admin.nom, req.admin.id])).id;
+    if (a.publie && !dejaDate) await newsletter.enqueue(id);
     send(res, 200, { ok: true, id });
   },
   'POST /api/admin/article/supprimer': async (req, res, d) => {
@@ -859,7 +880,7 @@ http.createServer(async (req, res) => {
     const h = routes[key];
     if (!h) return fail(res, 404, 'Introuvable');
     const adminRequest = url.pathname.startsWith('/api/admin/');
-    if (adminRequest || url.pathname.startsWith('/api/relais/') || ['/api/profil/suggestion','/api/moi/portrait'].includes(url.pathname)) {
+    if (adminRequest || url.pathname.startsWith('/api/newsletter/') || url.pathname.startsWith('/api/relais/') || ['/api/profil/suggestion','/api/moi/portrait','/api/moi/nationalite'].includes(url.pathname)) {
       if (req.method === 'POST' && (req.headers['sec-fetch-site'] === 'cross-site' ||
           (req.headers.origin && req.headers.origin !== new URL(SITE_URL).origin))) return fail(res, 403, 'Origine non autorisée.');
     }

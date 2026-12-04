@@ -21,6 +21,7 @@
  <div class="field"><label for="region">Région / territoire / commune</label><input id="region" name="region" required></div></div>
  <div class="row"><div class="field"><label for="ville" data-i18n="a.ci">Ville</label><input id="ville" name="ville" autocomplete="address-level2"></div>
  <div class="field"><label for="pays" data-i18n="a.co">Pays de résidence</label><input id="pays" name="pays" value="RD Congo" autocomplete="country-name"></div></div>
+ <div class="field"><label for="nationalite">Nationalité</label><input id="nationalite" name="nationalite" maxlength="80" required></div>
  <div class="field"><label for="portrait">Portrait de profil <small>(JPG, PNG ou WEBP, 2 Mo max.)</small></label>
  <input id="portrait" type="file" accept="image/jpeg,image/png,image/webp" required>
  <small class="hint">Visible dans votre espace et par l’administration. Ce portrait peut accompagner votre profil si vous devenez député.</small></div>
@@ -41,14 +42,14 @@
  <button class="btn btn-red" type="submit"><i class="fa-solid fa-paper-plane"></i> <span data-i18n="a.send">Envoyer ma demande</span></button>
  <p id="form-status" role="status" style="margin-top:14px;font-weight:600"></p>
 </form>
-<div id="done" style="display:none"><div class="card" style="text-align:center"><div class="ico" style="margin:0 auto 16px"><i class="fa-solid fa-circle-check"></i></div><h3 data-i18n="a.ok">Bienvenue dans le mouvement !</h3><p data-i18n="a.okd">Votre numéro de membre :</p><p id="done-num" style="font-size:44px;font-weight:900;color:var(--blue);letter-spacing:4px"></p><p style="margin-bottom:18px" data-i18n="a.okn">Votre carte et les défis du CDD ASBL seront disponibles dans votre espace dès la validation de votre adhésion.</p><a class="btn btn-primary" href="espace.html">Accéder à mon espace membre</a></div></div></div>
+<div id="done" style="display:none"><div class="card" style="text-align:center"><div class="ico" style="margin:0 auto 16px"><i class="fa-solid fa-circle-check"></i></div><h3 data-i18n="a.ok">Bienvenue dans le mouvement !</h3><p data-i18n="a.okd">Votre numéro de membre :</p><p id="done-num" style="font-size:44px;font-weight:900;color:var(--blue);letter-spacing:4px"></p><p style="margin-bottom:18px" data-i18n="a.okn">Votre carte et les défis du CDD ASBL seront disponibles dans votre espace dès la validation de votre adhésion.</p><a class="btn btn-primary" href="espace.html">Accéder à mon espace membre</a> <a class="btn btn-outline" href="fiche-adhesion.html">Ma fiche d’adhésion</a></div></div></div>
 <aside id="soutien" class="grid"><div class="card"><div class="ico"><i class="fa-solid fa-gift"></i></div><h3 data-i18n="a.b">Avantages des membres</h3><p data-i18n="a.bd">Espace membre personnel · carte numérotée · accès aux défis du CDD ASBL · accès aux réunions de votre province · formations et ateliers · vote aux assemblées · possibilité de candidater comme député du parti · informations en priorité.</p></div>
 <div class="card"><div class="ico"><i class="fa-solid fa-hand-holding-heart"></i></div><h3 data-i18n="a.sup">Soutenir le mouvement</h3><p data-i18n="a.supd">[À compléter] Modalités de cotisation et de don (virement, mobile money, etc.).</p></div></aside>
 </div></section>
 </main>
 <footer id="site-footer"></footer>
 <script src="js/i18n.js"></script>
-<script src="js/layout.js?v=17"></script>
+<script src="js/layout.js?v=22"></script>
 <script src="js/api.js"></script>
 <script src="js/provinces.js"></script><script src="js/adhesion.js?v=20"></script>
 </body></html>

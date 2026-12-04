@@ -11,7 +11,7 @@
 </main>
 <footer id="site-footer"></footer>
 <script src="js/i18n.js"></script>
-<script src="js/layout.js?v=17"></script>
+<script src="js/layout.js?v=22"></script>
 <script src="js/api.js"></script>
 <script>api("/api/chemin").then(a=>{c.innerHTML=a.map((p,i)=>{const k=p.indexOf(" : ");return `<div class="defi-item"><b>${String(i+1).padStart(2,"0")}</b><div>${k>0&&k<60?`<h3>${esc(p.slice(0,k))}</h3><p>${esc(p.slice(k+3))}</p>`:`<p>${esc(p)}</p>`}</div></div>`}).join("")})</script>
 </body></html>

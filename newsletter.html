@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Newsletter — CDD ASBL</title>
+<link rel="icon" href="public/images/favicon-cdd-asbl.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="css/style.css?v=18">
+<link rel="stylesheet" href="css/dashboard.css?v=21">
+</head>
+<body data-page="newsletter">
+<script src="js/loader.js?v=16"></script><header id="site-header"></header>
+<main class="section dash-surface"><div class="container" style="max-width:760px">
+<div class="dash-intro"><p class="eyebrow">CDD ASBL</p><h1>Newsletter</h1><p>Recevez les nouveaux articles et les communications publiés par le CDD ASBL.</p></div>
+<form id="newsletter-form" class="form">
+<div class="field"><label for="newsletter-email">Adresse e-mail</label><input id="newsletter-email" type="email" required maxlength="160" autocomplete="email"></div>
+<label class="check"><input type="checkbox" id="newsletter-consentement" required><span>Je souhaite recevoir la newsletter du CDD ASBL par e-mail.</span></label>
+<button class="btn btn-primary" type="submit">S’inscrire</button>
+</form>
+<section id="newsletter-action" class="panel" hidden><h2 id="newsletter-action-title"></h2><button type="button" id="newsletter-action-button" class="btn btn-primary"></button></section>
+<p id="newsletter-message" role="status"></p>
+</div></main>
+<footer id="site-footer"></footer>
+<script src="js/i18n.js"></script><script src="js/layout.js?v=22"></script><script src="js/api.js?v=15"></script><script src="js/newsletter.js"></script>
+</body></html>

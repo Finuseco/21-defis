@@ -474,3 +474,30 @@ ALTER TABLE nominations_relais ADD COLUMN IF NOT EXISTS delegation_le TIMESTAMPT
 ALTER TABLE candidatures ADD COLUMN IF NOT EXISTS examine_par_relais BIGINT REFERENCES nominations_relais(id);
 CREATE INDEX IF NOT EXISTS candidatures_examine_relais_idx ON candidatures(examine_par_relais);
 COMMIT;
+
+BEGIN;
+ALTER TABLE membres ADD COLUMN IF NOT EXISTS nationalite TEXT;
+
+CREATE TABLE IF NOT EXISTS newsletter_abonnements (
+  id BIGSERIAL PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE CHECK (email=lower(email)),
+  etat TEXT NOT NULL DEFAULT 'attente' CHECK (etat IN ('attente','confirme','desabonne')),
+  confirmation_hash TEXT UNIQUE,
+  expire_le TIMESTAMPTZ,
+  confirme_le TIMESTAMPTZ,
+  cree_le TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS newsletter_abonnements_confirmes_idx ON newsletter_abonnements(id) WHERE etat='confirme';
+
+CREATE TABLE IF NOT EXISTS newsletter_envois (
+  article_id BIGINT NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+  abonne_id BIGINT NOT NULL REFERENCES newsletter_abonnements(id) ON DELETE CASCADE,
+  statut TEXT NOT NULL DEFAULT 'attente' CHECK (statut IN ('attente','envoi','accepte','echec','annule')),
+  tentatives SMALLINT NOT NULL DEFAULT 0,
+  prochain_essai TIMESTAMPTZ NOT NULL DEFAULT now(),
+  traite_le TIMESTAMPTZ,
+  PRIMARY KEY (article_id,abonne_id)
+);
+CREATE INDEX IF NOT EXISTS newsletter_envois_file_idx ON newsletter_envois(prochain_essai,article_id,abonne_id)
+  WHERE statut IN ('attente','envoi');
+COMMIT;

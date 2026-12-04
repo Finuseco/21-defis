@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Ma fiche d’adhésion — CDD ASBL</title>
+<link rel="icon" href="public/images/favicon-cdd-asbl.png">
+<link rel="stylesheet" href="css/style.css?v=18">
+<link rel="stylesheet" href="css/fiche.css">
+</head>
+<body>
+<main class="fiche-page">
+<nav class="fiche-actions" aria-label="Actions de la fiche">
+<a class="btn btn-outline sm" href="espace.html">Mon espace</a>
+<a class="btn btn-primary sm" id="telecharger-fiche" hidden href="/api/moi/fiche.pdf">Télécharger le PDF</a>
+<button class="btn btn-outline sm" id="imprimer-fiche" hidden type="button">Imprimer</button>
+</nav>
+<p id="fiche-erreur" role="status">Chargement de votre fiche…</p>
+<article class="fiche" id="fiche-document" hidden>
+<header class="fiche-entete">
+<img src="public/images/logo-cdd-asbl.png" width="100" height="100" alt="">
+<div><p class="fiche-marque">CDD ASBL</p><p>Citoyen pour le développement durable</p><p id="fiche-contact"></p></div>
+</header>
+<div class="fiche-contenu">
+<h1>Fiche d’adhésion</h1>
+<p class="fiche-description">Informations enregistrées à la date d’édition.</p>
+<dl id="fiche-champs"></dl>
+<div class="fiche-codes">
+<figure><img id="fiche-qr" width="125" height="125" alt="QR code de vérification du statut"><figcaption>Vérifier le statut actuel</figcaption></figure>
+<figure><img id="fiche-barcode" alt="Code-barres du numéro de membre"><figcaption id="fiche-numero"></figcaption></figure>
+</div>
+<footer class="fiche-pied">CDD ASBL · République démocratique du Congo</footer>
+</div>
+</article>
+</main>
+<script src="js/api.js?v=15"></script><script src="js/fiche.js"></script>
+</body></html>

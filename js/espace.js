@@ -3,6 +3,7 @@ const dep=(d,suivi)=>`<div class="dep"><div class="av" style="${d.photo?`backgro
 async function init(){
  let d;try{d=await api('/api/moi')}catch(e){if(e.status===401){location.href='connexion.html';return}$('err').textContent=e.message;return}
  const m=d.membre;
+ $('ma-nationalite').value=m.nationalite || '';
  $('mon-contact').textContent = m.telephone ? `Téléphone · +${m.telephone}` : '';
  $('espace-couverture').innerHTML=dashboardUI.cover();
  $('mon-nom').textContent=[m.prenom,m.postnom,m.nom].filter(Boolean).join(' ');
@@ -79,4 +80,17 @@ $('modifier-portrait').addEventListener('submit', async event => {
   status.textContent = 'Photo enregistrée.';
  } catch(error) { status.textContent = error.message || 'La photo ne peut pas être lue.'; }
  finally { button.disabled = false; }
+});
+
+
+$('modifier-nationalite').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const button=event.submitter;
+ button.disabled=true;
+ try {
+  const result=await api('/api/moi/nationalite',{nationalite:$('ma-nationalite').value});
+  $('ma-nationalite').value=result.nationalite;
+  $('nationalite-status').textContent='Nationalité enregistrée sur votre fiche.';
+ } catch(error) { $('nationalite-status').textContent=error.message; }
+ finally { button.disabled=false; }
 });
