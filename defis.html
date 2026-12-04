@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Les 21 défis du CDD ASBL</title><meta name="description" content="Les défis du CDD ASBL, réservés aux membres."><link rel="icon" type="image/png" href="public/images/favicon.png">
+<title>Les 21 défis du CDD ASBL</title><meta name="description" content="Les défis du CDD ASBL, réservés aux membres."><link rel="icon" type="image/png" href="public/images/favicon-cdd-asbl.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <link rel="stylesheet" href="css/style.css?v=15"></head>
-<body data-page="defis"><script src="js/loader.js"></script><header id="site-header"></header><main>
+<body data-page="defis"><script src="js/loader.js?v=16"></script><header id="site-header"></header><main>
 <section class="hero small national-hero"><div class="container"><h1>Les défis du CDD ASBL</h1><p class="lead">Notre feuille de route pour un Congo futur et prospère : réservée aux membres validés.</p></div></section>
 <section class="section"><div class="container" style="max-width:760px"><div class="card lock"><div class="ico"><i class="fa-solid fa-lock"></i></div><h3 id="t">Contenu réservé aux membres</h3><p id="m" style="margin-bottom:22px">Les défis du CDD ASBL détaillés sont accessibles dans votre espace membre, une fois votre adhésion validée.</p><div class="hero-btns" style="justify-content:center" id="b"><a class="btn btn-red" href="adhesion.html">Devenir membre</a><a class="btn btn-outline" href="connexion.html">Se connecter</a></div></div>
 <div class="grid g3" style="margin-top:30px">
@@ -15,7 +15,7 @@
 </main>
 <footer id="site-footer"></footer>
 <script src="js/i18n.js"></script>
-<script src="js/layout.js?v=15"></script>
+<script src="js/layout.js?v=16"></script>
 <script src="js/api.js"></script>
 <script>api("/api/moi").then(d=>{t.textContent="Bonjour "+d.membre.prenom;m.textContent=d.membre.statut==="valide"?"Les défis du CDD ASBL vous attendent dans votre espace membre.":"Votre adhésion est en attente de validation : les défis du CDD ASBL s’ouvriront dès qu’elle sera validée.";b.innerHTML="<a class=\"btn btn-red\" href=\"espace.html\">Ouvrir mon espace</a>"}).catch(()=>{})</script>
 </body></html>

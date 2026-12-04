@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Député — CDD ASBL</title><meta name="description" content="Devenez membre du CDD ASBL et recevez votre numéro de membre."><link rel="icon" type="image/png" href="public/images/favicon.png">
+<title>Député — CDD ASBL</title><meta name="description" content="Devenez membre du CDD ASBL et recevez votre numéro de membre."><link rel="icon" type="image/png" href="public/images/favicon-cdd-asbl.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <link rel="stylesheet" href="css/style.css?v=15"></head>
-<body data-page="deputes"><script src="js/loader.js"></script><header id="site-header"></header><main>
+<body data-page="deputes"><script src="js/loader.js?v=16"></script><header id="site-header"></header><main>
 <div id="pf-err" class="container" style="padding:80px 0;display:none"><h2>Profil introuvable</h2><p>Ce député n'existe pas ou n'est plus actif. <a href="deputes.html" style="color:var(--blue);font-weight:700">Voir tous les députés</a></p></div>
 <div id="pf" style="display:none">
 <section class="pf-hero" id="hero"><div class="container"><div class="pf-photo" id="photo"></div><div>
@@ -18,7 +18,7 @@
  <p style="margin-top:14px"><button class="btn btn-outline sm" id="share"><i class="fa-solid fa-share-nodes"></i> Partager ce profil</button></p></div><div id="suggestion-profil" hidden></div></aside>
 </div></section></div></main>
 <footer id="site-footer"></footer>
-<script src="js/i18n.js"></script><script src="js/layout.js?v=15"></script><script src="js/api.js?v=13"></script><script src="js/suggestion-profil.js"></script>
+<script src="js/i18n.js"></script><script src="js/layout.js?v=16"></script><script src="js/api.js?v=13"></script><script src="js/suggestion-profil.js"></script>
 <script>
 const $=id=>document.getElementById(id),code=new URLSearchParams(location.search).get('c')||'';
 const ICON={facebook:['fa-brands fa-facebook-f','fb','Facebook'],instagram:['fa-brands fa-instagram','ig','Instagram'],x:['fa-brands fa-x-twitter','xx','X'],tiktok:['fa-brands fa-tiktok','tt','TikTok'],youtube:['fa-brands fa-youtube','yt','YouTube'],whatsapp:['fa-brands fa-whatsapp','wa','WhatsApp'],linkedin:['fa-brands fa-linkedin-in','li','LinkedIn'],telegram:['fa-brands fa-telegram','tg','Telegram'],site:['fa-solid fa-globe','','Site web']};

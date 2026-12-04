@@ -1,17 +1,17 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Le chemin du gouvernement — CDD ASBL</title><meta name="description" content="Comment le gouvernement du CDD ASBL travaillera."><link rel="icon" type="image/png" href="public/images/favicon.png">
+<title>Le chemin du gouvernement — CDD ASBL</title><meta name="description" content="Comment le gouvernement du CDD ASBL travaillera."><link rel="icon" type="image/png" href="public/images/favicon-cdd-asbl.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <link rel="stylesheet" href="css/style.css?v=15"></head>
-<body data-page="prog"><script src="js/loader.js"></script><header id="site-header"></header><main>
+<body data-page="prog"><script src="js/loader.js?v=16"></script><header id="site-header"></header><main>
 <section class="hero small"><div class="container"><h1>Le chemin vers la réalisation</h1><p class="lead">Comment nous organiserons le pays et comment le gouvernement travaillera.</p></div></section>
 <section class="section"><div class="container" style="max-width:820px"><div id="c"></div><div class="cta-band" style="margin-top:40px"><h2>Les défis du CDD ASBL, pour les membres</h2><p>Adhérez pour accéder aux défis détaillés du CDD ASBL.</p><a class="btn btn-primary" href="adhesion.html">Devenir membre</a></div></div></section>
 </main>
 <footer id="site-footer"></footer>
 <script src="js/i18n.js"></script>
-<script src="js/layout.js?v=15"></script>
+<script src="js/layout.js?v=16"></script>
 <script src="js/api.js"></script>
 <script>api("/api/chemin").then(a=>{c.innerHTML=a.map((p,i)=>{const k=p.indexOf(" : ");return `<div class="defi-item"><b>${String(i+1).padStart(2,"0")}</b><div>${k>0&&k<60?`<h3>${esc(p.slice(0,k))}</h3><p>${esc(p.slice(k+3))}</p>`:`<p>${esc(p)}</p>`}</div></div>`}).join("")})</script>
 </body></html>

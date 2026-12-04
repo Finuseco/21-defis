@@ -1,15 +1,15 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Mon espace — CDD ASBL</title><meta name="description" content="Tableau de bord du membre."><link rel="icon" type="image/png" href="public/images/favicon.png">
+<title>Mon espace — CDD ASBL</title><meta name="description" content="Tableau de bord du membre."><link rel="icon" type="image/png" href="public/images/favicon-cdd-asbl.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <link rel="stylesheet" href="css/style.css?v=15"></head>
-<body data-page="space"><script src="js/loader.js"></script><header id="site-header"></header><main>
+<body data-page="space"><script src="js/loader.js?v=16"></script><header id="site-header"></header><main>
 <section class="hero small"><div class="container"><h1>Mon espace membre</h1><p class="lead">Votre carte, votre grade, les défis du CDD ASBL et vos députés.</p></div></section>
 <section class="section"><div class="container"><p id="err" style="color:#b3261e;font-weight:600"></p><div id="app" style="display:none">
 <div class="dash"><div>
- <div class="member-card"><div class="mc-top"><span>CDD ASBL · RDC</span><img src="public/images/logo.png" alt=""></div><div class="mc-num" id="c-num"></div><div class="mc-name" id="c-name"></div><div class="mc-meta" id="c-meta"></div><span class="mc-status" id="c-st"></span></div>
+ <div class="member-card"><div class="mc-top"><span>CDD ASBL · RDC</span><img src="public/images/logo-cdd-asbl.png" alt=""></div><div class="mc-num" id="c-num"></div><div class="mc-name" id="c-name"></div><div class="mc-meta" id="c-meta"></div><span class="mc-status" id="c-st"></span></div>
  <p style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-primary sm" onclick="window.print()"><i class="fa-solid fa-print"></i> Imprimer ma carte</button><button class="btn btn-outline sm" id="out">Se déconnecter</button></p>
  <div class="card" style="margin-top:22px"><h3>Le parti en chiffres</h3><div class="stats" style="grid-template-columns:1fr 1fr;gap:10px;margin-top:10px"><div class="stat"><strong id="s-m">0</strong><span>membres</span></div><div class="stat"><strong id="s-d">0</strong><span>députés</span></div></div>
  <p id="s-prov" style="margin-top:10px;color:var(--muted);font-size:14px"></p></div>
@@ -23,7 +23,7 @@
 </main>
 <footer id="site-footer"></footer>
 <script src="js/i18n.js"></script>
-<script src="js/layout.js?v=15"></script>
+<script src="js/layout.js?v=16"></script>
 <script src="js/api.js?v=13"></script>
 <script src="js/espace.js?v=13"></script>
 </body></html>
