@@ -4,10 +4,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-<link rel="stylesheet" href="css/style.css?v=15"></head>
+<link rel="stylesheet" href="css/style.css?v=16"></head>
 <body data-page="adhesion"><script src="js/loader.js?v=16"></script><header id="site-header"></header><main>
 <section class="hero small"><div class="container"><h1 data-i18n="a.h1">Devenir membre</h1><p class="lead" data-i18n="a.lead">Remplissez le formulaire : vous recevez immédiatement votre numéro de membre, puis votre carte après validation.</p></div></section>
 <section class="section"><div class="container layout-2"><div>
+<div class="social-auth" data-social-action="adhesion"><div class="social-auth-buttons" hidden></div><p class="social-auth-message" role="status" hidden></p></div>
 <form class="form" id="adhesion-form" novalidate>
  <div class="field"><label for="ambassadeur">ID ou numéro de membre de votre ambassadeur ou ambassadrice</label><input id="ambassadeur" name="ambassadeur" required maxlength="32" autocomplete="off"><small class="hint" id="branche-info" aria-live="polite">Demandez cet ID à votre ambassadeur ou à un membre de sa branche.</small></div>
  <div id="parrain" class="note" style="display:none"></div>
@@ -57,5 +58,6 @@
 <script src="js/i18n.js"></script>
 <script src="js/layout.js?v=23"></script>
 <script src="js/api.js"></script>
-<script src="js/provinces.js"></script><script src="js/adhesion.js?v=21"></script>
+<script src="js/provinces.js"></script><script src="js/adhesion.js?v=22"></script>
+<script src="js/oauth.js?v=1"></script>
 </body></html>

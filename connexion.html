@@ -4,13 +4,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-<link rel="stylesheet" href="css/style.css?v=15"></head>
+<link rel="stylesheet" href="css/style.css?v=16"></head>
 <body data-page="login"><script src="js/loader.js?v=16"></script><header id="site-header"></header><main>
 <section class="hero small"><div class="container"><h1>Espace membre</h1><p class="lead">Connectez-vous avec votre numéro de membre et votre mot de passe.</p></div></section>
 <section class="section"><div class="container" style="max-width:520px"><form class="form" id="f">
 <div class="field"><label for="id">Numéro de membre</label><input id="id" autocomplete="username" inputmode="numeric" pattern="[0-9]{1,19}" maxlength="19" required></div>
 <div class="field"><label for="pw">Mot de passe</label><input id="pw" type="password" autocomplete="current-password" maxlength="256" required></div>
 <button class="btn btn-red" type="submit"><i class="fa-solid fa-right-to-bracket"></i> Se connecter</button><p id="st" role="status" style="margin-top:14px;font-weight:600;color:#b3261e"></p>
+<div class="social-auth" data-social-action="connexion"><div class="social-auth-buttons" hidden></div><p class="social-auth-message" role="status" hidden></p></div>
 <p style="margin-top:14px;color:var(--muted)">Pas encore membre ? <a href="adhesion.html" style="color:var(--blue);font-weight:700">Adhérer</a></p></form></div></section>
 </main>
 <footer id="site-footer"></footer>
@@ -18,4 +19,5 @@
 <script src="js/layout.js?v=23"></script>
 <script src="js/api.js"></script>
 <script src="js/connexion.js"></script>
+<script src="js/oauth.js?v=1"></script>
 </body></html>

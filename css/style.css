@@ -271,3 +271,7 @@ table.tb{width:100%;border-collapse:collapse;font-size:14px}table.tb th,table.tb
   .president-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .president-portrait { max-width: 300px; }
 }
+
+.social-auth { margin-block: 18px; }
+.social-auth-buttons:not([hidden]) { display: flex; flex-wrap: wrap; gap: 10px; }
+.social-auth-message { color: var(--muted); margin-top: 10px; }

@@ -531,6 +531,24 @@ CREATE INDEX IF NOT EXISTS nominations_relais_auteur_idx ON nominations_relais(n
 CREATE INDEX IF NOT EXISTS nominations_relais_delegation_idx ON nominations_relais(delegation_par);
 CREATE INDEX IF NOT EXISTS newsletter_envois_abonne_idx ON newsletter_envois(abonne_id,article_id);
 
+-- L'identité d'un fournisseur est liée au membre. La session reste révocable.
+CREATE TABLE IF NOT EXISTS identites_sociales (
+  fournisseur TEXT NOT NULL CHECK (fournisseur IN ('google','facebook')),
+  sujet TEXT NOT NULL CHECK (length(sujet) BETWEEN 1 AND 255),
+  membre_id BIGINT NOT NULL REFERENCES membres(id) ON DELETE CASCADE,
+  lie_le TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (fournisseur,sujet),
+  UNIQUE (membre_id,fournisseur)
+);
+CREATE TABLE IF NOT EXISTS oauth_temporaires (
+  empreinte TEXT PRIMARY KEY CHECK (empreinte ~ '^[a-f0-9]{64}$'),
+  fournisseur TEXT NOT NULL CHECK (fournisseur IN ('google','facebook')),
+  usage TEXT NOT NULL CHECK (usage IN ('autorisation','adhesion')),
+  donnees JSONB NOT NULL,
+  expire TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS oauth_temporaires_expire_idx ON oauth_temporaires(expire);
+
 COMMIT;
 
 -- PREMIER ADMINISTRATEUR VIA ADMINER (à exécuter séparément).

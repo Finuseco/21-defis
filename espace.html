@@ -4,7 +4,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-<link rel="stylesheet" href="css/style.css?v=15"><link rel="stylesheet" href="css/dashboard.css?v=21"></head>
+<link rel="stylesheet" href="css/style.css?v=16"><link rel="stylesheet" href="css/dashboard.css?v=21"></head>
 <body data-page="space"><script src="js/loader.js?v=16"></script><header id="site-header"></header><main class="dash-surface">
 <section class="hero small"><div class="container"><h1>Mon espace membre</h1><p class="lead">Votre carte, votre grade, les défis du CDD ASBL et vos députés.</p></div></section>
 <section class="section"><div class="container"><p id="err" style="color:#b3261e;font-weight:600"></p><div id="app" style="display:none">
@@ -27,6 +27,7 @@
  <div class="card" style="margin-top:22px"><h3>Mon réseau</h3><p>Retrouvez votre branche, votre lien d’invitation et votre espace de relais.</p><a class="btn btn-outline sm" href="relais.html">Ouvrir mon réseau</a> <a class="btn btn-outline sm" id="inviter-membre" href="adhesion.html?assistee=1">Faire adhérer une personne</a></div>
  <div class="card" id="cand" style="margin-top:22px"><h3>Candidature de député</h3><p id="cand-t"></p></div>
  <div class="card" style="margin-top:22px"><h3>Messages</h3><p><a class="btn btn-outline sm" href="newsletter.html">Newsletter CDD ASBL</a></p><label class="check" style="margin:0"><input type="checkbox" id="consent"><span>Recevoir par SMS et e-mail les messages du parti et des députés que je suis.</span></label></div>
+<div class="card social-auth" hidden data-social-action="lier"><h3>Comptes associés</h3><div class="social-auth-buttons" hidden></div><p class="social-auth-message" role="status" hidden></p></div>
  <div class="card" id="prof" style="margin-top:22px;display:none"><h3>Espace député</h3><p style="margin-bottom:12px">Vous avez <b id="nb-abo">0</b> abonné(s).</p><a class="btn btn-red" href="tableau.html"><i class="fa-solid fa-gauge-high"></i> Mon tableau de bord</a></div>
 </div><div>
  <div class="tabs"><button class="on" data-t="defis">Les défis du CDD ASBL</button><button data-t="chemin">Le chemin</button><button data-t="prov">Députés de ma province</button><button data-t="suivis">Mes abonnements</button></div>
@@ -38,4 +39,5 @@
 <script src="js/layout.js?v=23"></script>
 <script src="js/api.js?v=13"></script>
 <script src="js/dashboard-ui.js?v=21"></script><script src="js/espace.js?v=23"></script>
+<script src="js/oauth.js?v=1"></script>
 </body></html>

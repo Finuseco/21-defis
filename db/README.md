@@ -1,6 +1,6 @@
 # Base PostgreSQL de CDD ASBL
 
-[`schema.sql`](schema.sql) est le fichier SQL d’installation de l’application. Il regroupe les tables, clés étrangères, contraintes, index, valeurs initiales et fonctions PostgreSQL utilisées par l’API. Il s’importe dans PostgreSQL 14+ en une seule transaction. Il peut être rejoué sur une installation de cette même application. Il contient 26 tables et 34 clés étrangères. Il ne remplace pas une sauvegarde des données de production.
+[`schema.sql`](schema.sql) est le fichier SQL d’installation de l’application. Il regroupe les tables, clés étrangères, contraintes, index, valeurs initiales et fonctions PostgreSQL utilisées par l’API. Il s’importe dans PostgreSQL 14+ en une seule transaction. Il peut être rejoué sur une installation de cette même application. Il contient 28 tables et 35 clés étrangères. Il ne remplace pas une sauvegarde des données de production.
 
 ## Installer depuis Adminer
 

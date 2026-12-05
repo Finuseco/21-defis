@@ -119,3 +119,25 @@ Appliquez le schéma PostgreSQL et installez les dépendances avant le redémarr
 Le PDF et l’aperçu imprimable sont réservés au titulaire de la session. La fiche indique le grade et la fonction active au moment de l’édition. Les anciennes adhésions sans nationalité indiquent « Non renseignée » jusqu’à la saisie dans **Mon profil**. La vérification par QR consulte l’état actuel à l’aide d’un code signé, sans afficher l’identité ni les coordonnées. Le code-barres Code 128 contient uniquement le numéro de membre.
 
 La newsletter envoie un lien de confirmation avant tout abonnement. Chaque première publication alimente la file d’envoi des abonnés confirmés. Les envois et confirmations nécessitent le SMTP configuré et les e-mails contiennent un lien de désabonnement distinct des campagnes.
+
+### Connexion Google et Facebook
+
+Après l’import de `db/schema.sql`, créez un client OAuth Google de type
+**Application Web** et activez **Facebook Login** dans l’application Meta.
+Enregistrez les URL de retour exactes qui correspondent à `SITE_URL`.
+
+- Google — `https://cdd.cd/api/social/retour/google`
+- Facebook — `https://cdd.cd/api/social/retour/facebook`
+
+Renseignez `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
+`FACEBOOK_CLIENT_ID` et `FACEBOOK_CLIENT_SECRET` dans l’environnement privé du
+service, puis redémarrez-le. Pour Meta, l’identifiant et le secret de
+l’application correspondent aux deux variables Facebook. Configurez l’écran
+de consentement Google et les utilisateurs de test ou la mise en ligne dans
+les consoles des fournisseurs. Les boutons s’affichent pour les fournisseurs
+configurés. Aucun jeton Google ou Facebook n’est enregistré en base.
+
+Un membre existant se connecte une première fois avec son numéro de membre,
+puis choisit **Associer Google** ou **Associer Facebook** dans **Comptes
+associés**. Une nouvelle personne peut commencer son adhésion avec un
+fournisseur et compléter les justificatifs requis.

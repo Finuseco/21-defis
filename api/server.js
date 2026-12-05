@@ -9,6 +9,7 @@ const createAdministration = require('./administration');
 const createRelais = require('./relais');
 const createFiche = require('./fiche');
 const createNewsletter = require('./newsletter');
+const createOAuth = require('./oauth');
 const { createConnexionGuard, identifiantMembre, ipClient, motDePasseValide, formatSession } = require('./connexion');
 const { createSms, unSegment } = require('./sms');
 const { Pool } = require('pg');
@@ -139,7 +140,7 @@ function readBody(req, limit) {
 }
 const cookies = req => Object.fromEntries((req.headers.cookie || '').split(';').map(c => c.trim().split('=')).filter(c => c[0]));
 const cookieHdr = (req, token, maxAge) => ({ 'Set-Cookie': `defis_sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${SITE_ORIGIN.startsWith('https:') ? '; Secure' : ''}` });
-async function startSession(req, res, membreId, code, payload) {
+async function startSession(req, res, membreId, code, payload, headers = {}) {
   const token = crypto.randomBytes(32).toString('hex');
   if (req.mobile) {
     await q("INSERT INTO sessions(token,membre_id,expire,mobile) VALUES($1,$2,now()+interval '30 days',true)", [sha(token),membreId]);
@@ -149,7 +150,7 @@ async function startSession(req, res, membreId, code, payload) {
   await q(`WITH revoquee AS (DELETE FROM sessions WHERE token=$3)
     INSERT INTO sessions(token,membre_id,expire) VALUES($1,$2,now()+interval '30 days')`,
     [sha(token), membreId, formatSession.test(previous ?? '') ? sha(previous) : null]);
-  send(res, code, payload, cookieHdr(req, token, SESSION_DAYS * 86400));
+  send(res, code, payload, { ...headers, ...cookieHdr(req, token, SESSION_DAYS * 86400) });
 }
 async function user(req) {
   const t = req.mobile ? mobileToken(req) : cookies(req).defis_sid;
@@ -159,6 +160,7 @@ async function user(req) {
 const mobileToken = req => /^Bearer ([a-f0-9]{64})$/i.exec(req.headers.authorization || '')?.[1];
 const isDepute = m => m && m.statut === 'valide' && m.grade !== 'membre';
 const fail = (res, code, error, extra = {}) => send(res, code, { error, ...extra });
+const oauth = createOAuth({ env, origin:SITE_ORIGIN, q, q1, sha, cookies, send, fail, user, startSession });
 const administration = createAdministration({ q, q1, send, fail, clean, sha, connexion, cookies, provinces: PROVINCES, siteUrl: SITE_URL });
 const relais = createRelais({ q, q1, user, send, fail, clean, provinces: PROVINCES });
 function photoPrivee(res, name) {
@@ -502,6 +504,10 @@ const routes = {
   },
 
   /* ---------- Adhésion & compte ---------- */
+  'GET /api/social/options': oauth.options,
+  'POST /api/social/demarrer': oauth.start,
+  'GET /api/social/retour/google': (req,res,d,url)=>oauth.retour(req,res,url.searchParams,'google'),
+  'GET /api/social/retour/facebook': (req,res,d,url)=>oauth.retour(req,res,url.searchParams,'facebook'),
   'GET /api/adhesion/options': async (req, res) => {
     const president = PATRICK_NUMERO && await q1(`SELECT concat_ws(' ',m.prenom,m.nom) AS nom, m.code_parrainage AS code
       FROM membres m JOIN deputes p ON p.membre_id=m.id WHERE m.numero=$1 AND m.grade='candidat' AND m.statut='valide'`, [PATRICK_NUMERO]);
@@ -553,11 +559,15 @@ const routes = {
         const president = PATRICK_NUMERO && await q1(`SELECT m.id FROM membres m JOIN deputes p ON p.membre_id=m.id
           WHERE m.numero=$1 AND m.grade='candidat' AND m.statut='valide' FOR SHARE OF m`, [PATRICK_NUMERO]);
         if (!president) return fail(res, 503, 'Le profil présidentiel doit être configuré avant l’ouverture des adhésions.');
+        const social = !req.mobile && d.social === true ? await oauth.consume(req) : null;
+        if (d.social === true && !social) return fail(res,400,'Connexion sociale expirée. Reconnectez-vous au fournisseur.');
         fs.writeFileSync(fpath, file.buf, { mode: 0o600 });
         fs.writeFileSync(path.join(DATA_DIR,'photos',portraitName),portrait.buf,{mode:0o600});
         const r = await q1(`INSERT INTO membres(prenom,nom,postnom,date_naissance,email,telephone,pays,province,region,ville,piece_type,piece_hash,piece_chiffre,piece_masque,piece_fichier,type,message,mot_de_passe,accepte_messages,portrait_fichier,nationalite)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id, numero::text AS numero`,
           [m.prenom, m.nom, m.postnom, dn, m.email, m.telephone, m.pays, m.province, m.region, m.ville, m.piece_type, pieceHash, encrypt(m.piece), '••••' + m.piece.slice(-4), fname, m.type, m.message, motDePasse, !!d.accepte_messages,portraitName,nationalite]);
+        if (social) await q('INSERT INTO identites_sociales(membre_id,fournisseur,sujet) VALUES($1,$2,$3)',
+          [r.id,social.fournisseur,social.sujet]);
         await q('INSERT INTO affiliations_relais(membre_id,nomination_id,parrain_id) VALUES($1,$2,$3)', [r.id,branche.id,branche.parrain || null]);
         await q('INSERT INTO engagements_adhesion(membre_id,profil_president_id,version,texte) VALUES($1,$2,$3,$4)', [r.id,president.id,SERMENT_VERSION,SERMENT_ADHESION]);
         await q('INSERT INTO reponses_adhesion(membre_id,motif_code) SELECT $1,unnest($2::text[])', [r.id,d.motifs]);
@@ -1086,6 +1096,8 @@ http.createServer(async (req, res) => {
       raw = await readBody(req, login ? 4096 : route === 'POST /api/adhesion' ? 11 * 1048576 : ['POST /api/depute/photo','POST /api/moi/portrait'].includes(route) ? 3 * 1048576 : 400000);
       try { data = JSON.parse(raw || '{}'); if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(); } catch { return fail(res, 400, 'JSON invalide'); }
     }
+    if (key === 'POST /api/social/demarrer' && limited('social:'+ip,12))
+      return fail(res,429,'Trop de demandes. Réessayez dans une minute.');
     if (key === 'POST /api/admin/connexion') {
       const email = typeof data.email==='string' ? clean(data.email,180).toLowerCase() : '';
       const delai = await connexion.delai('administration',ip,email);
@@ -1102,7 +1114,8 @@ http.createServer(async (req, res) => {
   console.log('CDD ASBL API sur 127.0.0.1:' + PORT);
   await q(`UPDATE campagne_envois SET statut='attente' WHERE statut='envoi' AND sms_requete IS NULL AND nouvel_essai<=now() RETURNING id`).catch(e => console.error('Base de données :', e.message));
   const purgeConnexion = () => q(`WITH membres_expires AS (DELETE FROM sessions WHERE expire<=now()),
-    admin_expires AS (DELETE FROM sessions_admin WHERE expire<=now())
+    admin_expires AS (DELETE FROM sessions_admin WHERE expire<=now()),
+    oauth_expires AS (DELETE FROM oauth_temporaires WHERE expire<=now())
     DELETE FROM limites_connexion WHERE fenetre<now()-interval '1 day'`)
     .catch(error=>console.error('Nettoyage des sessions :', error.message));
   await purgeConnexion();
