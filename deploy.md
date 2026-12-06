@@ -102,6 +102,14 @@ Appliquez le schéma puis, depuis **Administration → Relais et nominations**, 
 - Les SMS et e-mails de nomination passent par les fournisseurs déjà configurés. Chaque nomination conserve sa date, son auteur, sa zone et son état.
 
 
+### Ressources à télécharger (page `ressources.html`)
+
+Les ambassadeurs, les présidents et vice-présidents nommés, et les administrateurs trouvent leurs fiches dans **Mon espace membre → Mon réseau → Ressources à télécharger** (ou **Administration → Vue d’ensemble**). Chaque fiche a une description, son format, sa taille, un bouton **Télécharger** et un bouton **Imprimer** (ouverture du PDF dans un nouvel onglet).
+
+- Les fichiers sont dans `private/ressources/`, dossier déjà interdit par la règle nginx `/private/` : ils ne sortent que par l’API (`GET /api/ressources` et `GET /api/ressources/fichier?id=…`, ou `/api/admin/…` pour l’administration). Un membre sans nomination reçoit une erreur 403.
+- Le catalogue (titre, description, catégorie, format) est dans `api/ressources.js`. **Pour ajouter ou remplacer une fiche** : copiez le fichier dans `private/ressources/`, ajoutez ou modifiez son entrée dans `RESSOURCES`, puis redémarrez l’API. Aucun changement de base de données.
+- `node --test test/*.test.js` vérifie que chaque fichier du catalogue existe et que l’accès est bien réservé.
+
 ## 10. Profils et délégation de promotion
 
 Appliquez `db/schema.sql` avant de redémarrer l’API. Le portrait est demandé lors des nouvelles adhésions. Les anciens membres peuvent l’ajouter depuis **Mon profil**. Le fichier est stocké dans `DATA_DIR/photos`. Les mini-profils de direction affichent les contacts déjà renseignés. Le portrait peut servir au profil public après une promotion vers un grade public. Le numéro et l’e-mail restent limités à l’espace personnel et à l’administration.

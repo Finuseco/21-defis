@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const createAdministration = require('./administration');
 const createRelais = require('./relais');
+const createRessources = require('./ressources');
 const createFiche = require('./fiche');
 const createNewsletter = require('./newsletter');
 const createOAuth = require('./oauth');
@@ -163,6 +164,7 @@ const fail = (res, code, error, extra = {}) => send(res, code, { error, ...extra
 const oauth = createOAuth({ env, origin:SITE_ORIGIN, q, q1, sha, cookies, send, fail, user, startSession });
 const administration = createAdministration({ q, q1, send, fail, clean, sha, connexion, cookies, provinces: PROVINCES, siteUrl: SITE_URL });
 const relais = createRelais({ q, q1, user, send, fail, clean, provinces: PROVINCES });
+const ressources = createRessources({ access: relais.access, send, fail });
 function photoPrivee(res, name) {
   if (!name || !/^[a-f0-9]+\.(jpg|png|webp)$/.test(name)) return fail(res,404,'Photo introuvable.');
   const file = path.join(DATA_DIR,'photos',name);
@@ -416,6 +418,7 @@ async function photoRelais(req,res,d,url) {
 const routes = {
   ...administration.routes,
   ...relais.routes,
+  ...ressources.routes,
   ...fiches,
   ...newsletter.routes,
   'GET /api/relais/national': async (req,res) => {

@@ -6,6 +6,7 @@ async function init(){
  api('/api/relais/invitation').then(({branche,code_parrain})=>{
   if(branche) $('inviter-membre').href='adhesion.html?'+new URLSearchParams({amb:branche.code,r:code_parrain,assistee:1});
  }).catch(()=>{});
+ api('/api/ressources').then(()=>{$('lien-ressources').hidden=false}).catch(()=>{});
  $('ma-nationalite').value=m.nationalite || '';
  $('mon-contact').textContent = m.telephone ? `Téléphone · +${m.telephone}` : '';
  $('espace-couverture').innerHTML=dashboardUI.cover();
