@@ -21,6 +21,7 @@ export default function Accueil({ navigation }) {
     ['megaphone-outline', 'Annonces', () => navigation.navigate('Actualites', { cat: 'annonce' })],
     ['book-outline', 'Magazines', () => navigation.navigate('Actualites', { cat: 'magazine' })],
     ['chatbubbles-outline', 'Messages', () => navigation.navigate('Messages'), c?.messages],
+    ...(d?.peut_ecrire_a_tous ? [['megaphone', 'Mes campagnes', () => navigation.navigate('Campagnes')]] : []),
     ['search-outline', 'Trouver un membre', () => navigation.navigate('Recherche')],
     ['notifications-outline', 'Notifications', () => navigation.navigate('Notifications'), c?.notifications]
   ];

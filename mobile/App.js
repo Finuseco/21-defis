@@ -19,6 +19,9 @@ import Discussion from './src/screens/Discussion';
 import Recherche from './src/screens/Recherche';
 import Notif from './src/screens/Notifications';
 import Profil from './src/screens/Profil';
+import Campagnes from './src/screens/Campagnes';
+import NouvelleCampagne from './src/screens/NouvelleCampagne';
+import Adhesion from './src/screens/Adhesion';
 
 const Pile = createNativeStackNavigator(), Onglets = createBottomTabNavigator();
 export const navRef = createNavigationContainerRef();
@@ -66,9 +69,14 @@ function Racine() {
           <Pile.Screen name="Discussion" component={Discussion} options={{ title: 'Discussion' }} />
           <Pile.Screen name="Recherche" component={Recherche} options={{ title: 'Trouver un membre' }} />
           <Pile.Screen name="Notifications" component={Notif} />
+          <Pile.Screen name="Campagnes" component={Campagnes} options={{ title: 'Mes campagnes' }} />
+          <Pile.Screen name="NouvelleCampagne" component={NouvelleCampagne} options={{ title: 'Nouvelle campagne' }} />
         </Pile.Navigator>
       ) : (
-        <Pile.Navigator screenOptions={{ headerShown: false }}><Pile.Screen name="Connexion" component={Connexion} /></Pile.Navigator>
+        <Pile.Navigator screenOptions={entete}>
+          <Pile.Screen name="Connexion" component={Connexion} options={{ headerShown: false }} />
+          <Pile.Screen name="Adhesion" component={Adhesion} options={{ title: 'Adhérer à CDD ASBL' }} />
+        </Pile.Navigator>
       )}
     </NavigationContainer>
   );

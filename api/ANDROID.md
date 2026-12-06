@@ -73,3 +73,8 @@ Règles : un membre écrit aux députés et aux ambassadeurs (ou à quiconque lu
 Notifications push : à la première publication d'un article, une notification est créée pour chaque membre validé (jamais en double) ; le serveur les envoie toutes les 5 secondes au service Expo, avec `data = {type:'article', id}` : un appui ouvre l'article dans l'application. Une notification est aussi créée pour le député à chaque nouvel abonné, et pour le destinataire d'un message (une seule non lue par discussion). Les jetons refusés par Expo (`DeviceNotRegistered`) sont supprimés.
 
 Mise en service : réappliquer `db/schema.sql` (idempotent) ; aucune variable d'environnement nouvelle.
+
+### Écrans député et adhésion (application mobile)
+
+- **Mes campagnes** : GET `/activites` (crédits, compteurs, 50 dernières campagnes), puis POST `/campagnes/sms/devis` (estimation) et POST `/campagnes/sms/lancer` avec une `cle` UUID créée à chaque modification du formulaire. POST `/campagnes/annuler` pour une campagne en cours. Visible pour les députés, ambassadeurs et présidents.
+- **Adhésion** : GET `/adhesion/options`, GET `/adhesion/branche?amb=` (vérifie l'ambassadeur), POST `/adhesion` (corps décrit plus haut). La réponse contient `numero` et `token` : l'application affiche le numéro, puis ouvre la session avec ce jeton. Le compte reste « en attente » jusqu'à la validation.

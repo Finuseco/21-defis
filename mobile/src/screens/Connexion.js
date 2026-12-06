@@ -7,7 +7,7 @@ import { Bouton } from '../components/ui';
 import { lienSite } from '../api';
 import { Linking } from 'react-native';
 
-export default function Connexion() {
+export default function Connexion({ navigation }) {
   const { entrer } = useAuth();
   const [numero, setNumero] = useState('');
   const [mdp, setMdp] = useState('');
@@ -47,7 +47,7 @@ export default function Connexion() {
             <Pressable onPress={() => Linking.openURL(lienSite('connexion.html'))}><Text style={s.lien}>Mot de passe oublié ?</Text></Pressable>
           </View>
 
-          <Pressable onPress={() => Linking.openURL(lienSite('adhesion.html'))}>
+          <Pressable onPress={() => navigation.navigate('Adhesion')}>
             <Text style={s.adh}>Pas encore membre ? <Text style={{ color: C.jaune, fontWeight: '800' }}>Adhérer à CDD ASBL</Text></Text>
           </Pressable>
           <Text style={s.pied}>CITOYENS POUR LE <Text style={{ color: C.jaune }}>DÉVELOPPEMENT DURABLE</Text></Text>

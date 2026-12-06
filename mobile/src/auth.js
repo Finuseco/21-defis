@@ -43,5 +43,12 @@ export function AuthProvider({ children }) {
     await charger();
   }, [charger]);
 
-  return <Ctx.Provider value={{ ...etat, entrer, sortir, recharger: charger }}>{children}</Ctx.Provider>;
+  /* Après une adhésion : le serveur renvoie directement un jeton pour le nouveau compte (en attente de validation). */
+  const adopter = useCallback(async jetonNouveau => {
+    definirJeton(jetonNouveau);
+    await SecureStore.setItemAsync(CLE, jetonNouveau);
+    await charger();
+  }, [charger]);
+
+  return <Ctx.Provider value={{ ...etat, entrer, adopter, sortir, recharger: charger }}>{children}</Ctx.Provider>;
 }
