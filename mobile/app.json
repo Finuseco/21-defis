@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "CDD ASBL",
+    "slug": "cdd-asbl",
+    "version": "1.0.0",
+    "scheme": "cdd",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": { "image": "./assets/splash.png", "resizeMode": "contain", "backgroundColor": "#0a2470" },
+    "ios": { "bundleIdentifier": "cd.cdd.app", "supportsTablet": false,
+      "infoPlist": { "NSPhotoLibraryUsageDescription": "Choisir votre photo de profil ou une photo à envoyer dans une discussion.", "NSCameraUsageDescription": "Prendre une photo de profil ou une photo à envoyer." } },
+    "android": { "package": "cd.cdd.app", "adaptiveIcon": { "foregroundImage": "./assets/adaptive-icon.png", "backgroundColor": "#0a2470" } },
+    "plugins": [
+      "expo-secure-store",
+      ["expo-notifications", { "icon": "./assets/icon.png", "color": "#0a2470" }],
+      ["expo-image-picker", { "photosPermission": "Choisir une photo.", "cameraPermission": "Prendre une photo." }]
+    ],
+    "extra": { "apiUrl": "https://cdd.cd", "eas": { "projectId": "REMPLACER-PAR-L-ID-DU-PROJET-EAS" } }
+  }
+}

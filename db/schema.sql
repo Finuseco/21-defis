@@ -188,7 +188,7 @@ CREATE INDEX IF NOT EXISTS envois_file_idx ON campagne_envois (campagne_id, stat
 CREATE TABLE IF NOT EXISTS articles (
   id         BIGSERIAL PRIMARY KEY,
   titre      TEXT NOT NULL,
-  categorie  TEXT NOT NULL CHECK (categorie IN ('actualite','politique','visite','evenement')),
+  categorie  TEXT NOT NULL CHECK (categorie IN ('actualite','politique','visite','evenement','annonce','communique','magazine')),
   resume     TEXT NOT NULL DEFAULT '',
   contenu    TEXT NOT NULL,
   image      TEXT NOT NULL DEFAULT '',
@@ -556,3 +556,67 @@ COMMIT;
 -- trois valeurs dans la requête suivante. N'insérez jamais le mot de passe.
 -- INSERT INTO comptes_admin(nom,email,mot_de_passe,role)
 -- VALUES ('NOM_ADMIN',lower('EMAIL_ADMIN'),'EMPREINTE_SCRYPT','administrateur');
+
+
+-- ====================== Application mobile (React Native) ======================
+-- Catégories de communication : annonces, communiqués, magazines (lien vers un PDF).
+ALTER TABLE articles DROP CONSTRAINT IF EXISTS articles_categorie_check;
+ALTER TABLE articles ADD CONSTRAINT articles_categorie_check
+  CHECK (categorie IN ('actualite','politique','visite','evenement','annonce','communique','magazine'));
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS document TEXT NOT NULL DEFAULT '';
+
+-- Appareils (jeton Expo Push) : un membre peut avoir plusieurs appareils, un jeton n'appartient qu'à un membre.
+CREATE TABLE IF NOT EXISTS appareils_push (
+  id         BIGSERIAL PRIMARY KEY,
+  membre_id  BIGINT NOT NULL REFERENCES membres(id) ON DELETE CASCADE,
+  jeton      TEXT   NOT NULL UNIQUE,
+  plateforme TEXT   NOT NULL CHECK (plateforme IN ('ios','android')),
+  cree_le    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  vu_le      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS appareils_push_membre_idx ON appareils_push (membre_id);
+
+-- Boîte de notifications : sert à la fois d'historique dans l'application et de file d'envoi des push.
+CREATE TABLE IF NOT EXISTS notifications (
+  id         BIGSERIAL PRIMARY KEY,
+  membre_id  BIGINT NOT NULL REFERENCES membres(id) ON DELETE CASCADE,
+  type       TEXT   NOT NULL CHECK (type IN ('article','abonne','message')),
+  titre      TEXT   NOT NULL,
+  corps      TEXT   NOT NULL DEFAULT '',
+  image      TEXT   NOT NULL DEFAULT '',
+  donnees    JSONB  NOT NULL DEFAULT '{}'::jsonb,   -- ex. {"type":"article","id":12} : ouverture directe dans l'application
+  lue        BOOLEAN NOT NULL DEFAULT FALSE,
+  push_etat  TEXT   NOT NULL DEFAULT 'attente' CHECK (push_etat IN ('attente','envoye','abandonne')),
+  cree_le    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS notifications_membre_idx ON notifications (membre_id, id DESC);
+CREATE INDEX IF NOT EXISTS notifications_push_idx   ON notifications (id) WHERE push_etat = 'attente';
+-- Une notification d'article par membre : republier ou rejouer ne la duplique jamais.
+CREATE UNIQUE INDEX IF NOT EXISTS notifications_article_uniq ON notifications (membre_id, ((donnees->>'id'))) WHERE type = 'article';
+
+-- Discussions entre deux membres (a < b, une seule discussion par paire).
+CREATE TABLE IF NOT EXISTS conversations (
+  id          BIGSERIAL PRIMARY KEY,
+  membre_a    BIGINT NOT NULL REFERENCES membres(id) ON DELETE CASCADE,
+  membre_b    BIGINT NOT NULL REFERENCES membres(id) ON DELETE CASCADE,
+  initiateur  BIGINT NOT NULL REFERENCES membres(id) ON DELETE CASCADE,
+  cree_le     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  dernier_le  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (membre_a < membre_b),
+  UNIQUE (membre_a, membre_b)
+);
+CREATE INDEX IF NOT EXISTS conversations_b_idx ON conversations (membre_b, dernier_le DESC);
+CREATE INDEX IF NOT EXISTS conversations_a_idx ON conversations (membre_a, dernier_le DESC);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id              BIGSERIAL PRIMARY KEY,
+  conversation_id BIGINT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  expediteur_id   BIGINT NOT NULL REFERENCES membres(id) ON DELETE CASCADE,
+  texte           TEXT   NOT NULL DEFAULT '' CHECK (char_length(texte) <= 2000),
+  image_fichier   TEXT,                       -- fichier dans data/chat/ ; supprimé après la durée de conservation
+  cle             TEXT,                       -- UUID client : un renvoi après coupure réseau ne duplique pas le message
+  cree_le         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  lu_le           TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS messages_conv_idx ON messages (conversation_id, id DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS messages_cle_uniq ON messages (expediteur_id, cle) WHERE cle IS NOT NULL;

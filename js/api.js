@@ -7,7 +7,7 @@ window.api = async (path, body) => {
 };
 window.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 window.GRADE = { membre: 'Membre', depute: 'Député', gouverneur: 'Gouverneur', coordinateur: 'Coordinateur provincial', candidat: 'Candidat à la présidentielle' };
-window.CAT = { actualite: 'Actualité', politique: 'Politique', visite: 'Visite', evenement: 'Événement' };
+window.CAT = { actualite: 'Actualité', politique: 'Politique', visite: 'Visite', evenement: 'Événement', annonce: 'Annonce', communique: 'Communiqué', magazine: 'Magazine' };
 
 window.ARCHIVE_KINSHASA = {
   image: 'public/images/kinshasa-janvier-2019.webp',

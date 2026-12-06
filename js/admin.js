@@ -210,7 +210,7 @@ $('af').addEventListener('submit', async event => {
   try {
     await api('/api/admin/article', {
       id: +$('aid').value || undefined, titre: $('at').value, categorie: $('ac').value,
-      image: $('ai').value, resume: $('ar').value, contenu: $('ax').value, publie: $('ap').checked
+      image: $('ai').value, document: $('ad').value, resume: $('ar').value, contenu: $('ax').value, publie: $('ap').checked
     });
     $('anew').click();
     await load('articles');
@@ -309,7 +309,7 @@ $('admin-space').addEventListener('click', async event => {
     if (d.edit) {
       const article = articles.find(a => String(a.id) === d.edit);
       if (!article) return;
-      for (const [id,key] of Object.entries({ aid:'id', at:'titre', ac:'categorie', ai:'image', ar:'resume', ax:'contenu' })) $(id).value = article[key] || '';
+      for (const [id,key] of Object.entries({ aid:'id', at:'titre', ac:'categorie', ai:'image', ad:'document', ar:'resume', ax:'contenu' })) $(id).value = article[key] || '';
       $('ap').checked = article.publie;
       $('at').focus();
       return;

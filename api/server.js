@@ -8,6 +8,7 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 const createAdministration = require('./administration');
 const createRelais = require('./relais');
 const createRessources = require('./ressources');
+const createMobile = require('./mobile');
 const createFiche = require('./fiche');
 const createNewsletter = require('./newsletter');
 const createOAuth = require('./oauth');
@@ -51,7 +52,7 @@ const GRADES = ['membre', 'depute', 'gouverneur', 'coordinateur', 'candidat'];
 const SERMENT_ADHESION = 'Je m’engage à respecter les statuts et la charte du CDD ASBL, à agir pacifiquement, à respecter les personnes et à servir l’intérêt général.';
 const SERMENT_MANDAT = 'Je m’engage à servir la population avec intégrité, à respecter les lois et les statuts du mouvement et à rendre compte de mes responsabilités.';
 const SERMENT_VERSION = 'adhesion-v2';
-const CATEGORIES = ['actualite', 'politique', 'visite', 'evenement'];
+const CATEGORIES = ['actualite', 'politique', 'visite', 'evenement', 'annonce', 'communique', 'magazine'];
 const PIECES = ['carte_electeur', 'passeport', 'permis', 'carte_identite'];
 const SOURCES = ['abonnes', 'province', 'tous', 'contacts'];
 const RESEAUX = ['facebook', 'instagram', 'x', 'tiktok', 'youtube', 'whatsapp', 'linkedin', 'telegram', 'site'];
@@ -165,6 +166,7 @@ const oauth = createOAuth({ env, origin:SITE_ORIGIN, q, q1, sha, cookies, send, 
 const administration = createAdministration({ q, q1, send, fail, clean, sha, connexion, cookies, provinces: PROVINCES, siteUrl: SITE_URL });
 const relais = createRelais({ q, q1, user, send, fail, clean, provinces: PROVINCES });
 const ressources = createRessources({ access: relais.access, send, fail });
+const mobile = createMobile({ q, q1, user, send, fail, clean, decodeFile, dataDir: DATA_DIR, siteUrl: SITE_URL });
 function photoPrivee(res, name) {
   if (!name || !/^[a-f0-9]+\.(jpg|png|webp)$/.test(name)) return fail(res,404,'Photo introuvable.');
   const file = path.join(DATA_DIR,'photos',name);
@@ -626,7 +628,7 @@ const routes = {
     if (!dep) return fail(res, 404, 'Député introuvable.');
     if (dep.id === m.id) return fail(res, 400, 'Vous ne pouvez pas vous suivre vous-même.');
     if (d.suivre === false) await q('DELETE FROM abonnements WHERE membre_id=$1 AND depute_id=$2 RETURNING 1', [m.id, dep.id]);
-    else await q('INSERT INTO abonnements(membre_id,depute_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING 1', [m.id, dep.id]);
+    else if ((await q('INSERT INTO abonnements(membre_id,depute_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING 1', [m.id, dep.id])).length) await mobile.nouvelAbonne(dep.id, m).catch(() => {});
     send(res, 200, { abonnes: (await q1(`SELECT count(*)::int n FROM abonnements a JOIN membres s ON s.id=a.membre_id WHERE a.depute_id=$1 AND s.statut='valide'`, [dep.id])).n });
   },
   'POST /api/moi/consentement': async (req, res, d) => {
@@ -911,10 +913,10 @@ const routes = {
     if (!r) return fail(res, 400, 'Ajustement impossible (portefeuille inexistant ou solde négatif).');
     await q(`INSERT INTO mouvements(membre_id,type,montant_usd,credits_sms,credits_email,description) VALUES($1,'ajustement',$2,$3,$4,'Ajustement administration') RETURNING id`, [m.id, usd, sms, mail]); send(res, 200, { ok: true });
   },
-  'GET /api/admin/articles': async (req, res) => send(res, 200, await q(`SELECT id::int, titre, categorie, resume, contenu, image, auteur, publie, publie_le
+  'GET /api/admin/articles': async (req, res) => send(res, 200, await q(`SELECT id::int, titre, categorie, resume, contenu, image, document, auteur, publie, publie_le
     FROM articles WHERE $1::boolean OR auteur_id=$2 ORDER BY id DESC LIMIT 500`, [req.admin.role === 'administrateur', req.admin.id])),
   'POST /api/admin/article': async (req, res, d) => {
-    const a = { titre: clean(d.titre, 200), categorie: CATEGORIES.includes(d.categorie) ? d.categorie : 'actualite', resume: clean(d.resume, 400), contenu: clean(d.contenu, 40000), image: clean(d.image, 300), publie: !!d.publie };
+    const a = { titre: clean(d.titre, 200), categorie: CATEGORIES.includes(d.categorie) ? d.categorie : 'actualite', resume: clean(d.resume, 400), contenu: clean(d.contenu, 40000), image: clean(d.image, 300), document: clean(d.document, 300), publie: !!d.publie };
     if (req.admin.role !== 'administrateur') {
       if (a.publie) return fail(res,403,'Seul l’administrateur général peut publier.');
       if (d.id && await q1('SELECT 1 FROM articles WHERE id=$1 AND publie',[+d.id]))
@@ -922,13 +924,14 @@ const routes = {
     }
     if (!a.titre || !a.contenu) return fail(res, 400, 'Titre et contenu requis.');
     if (!okImage(a.image)) return fail(res, 400, 'Image : lien https:// ou public/images/…');
+    if (a.document && !okUrl(a.document)) return fail(res, 400, 'Document : lien https:// vers le PDF.');
     let id = d.id;
     const dejaDate = id ? (await q1('SELECT publie_le FROM articles WHERE id=$1 FOR UPDATE',[+id]))?.publie_le : null;
-    if (id) { if (!await q1(`UPDATE articles SET titre=$1,categorie=$2,resume=$3,contenu=$4,image=$5,publie=$6,publie_le=CASE WHEN $6 THEN COALESCE(publie_le, now()) ELSE publie_le END WHERE id=$7 AND ($8::boolean OR (auteur_id=$9 AND NOT publie)) RETURNING id`, [a.titre, a.categorie, a.resume, a.contenu, a.image, a.publie, +d.id, req.admin.role === 'administrateur', req.admin.id])) return fail(res, 404, 'Introuvable'); }
-    else id = (await q1(`INSERT INTO articles(titre,categorie,resume,contenu,image,publie,publie_le,auteur,auteur_id)
-      VALUES($1,$2,$3,$4,$5,$6,CASE WHEN $6 THEN now() ELSE NULL END,$7,$8) RETURNING id`,
-      [a.titre, a.categorie, a.resume, a.contenu, a.image, a.publie, req.admin.nom, req.admin.id])).id;
-    if (a.publie && !dejaDate) await newsletter.enqueue(id);
+    if (id) { if (!await q1(`UPDATE articles SET titre=$1,categorie=$2,resume=$3,contenu=$4,image=$5,publie=$6,document=$10,publie_le=CASE WHEN $6 THEN COALESCE(publie_le, now()) ELSE publie_le END WHERE id=$7 AND ($8::boolean OR (auteur_id=$9 AND NOT publie)) RETURNING id`, [a.titre, a.categorie, a.resume, a.contenu, a.image, a.publie, +d.id, req.admin.role === 'administrateur', req.admin.id, a.document])) return fail(res, 404, 'Introuvable'); }
+    else id = (await q1(`INSERT INTO articles(titre,categorie,resume,contenu,image,publie,publie_le,auteur,auteur_id,document)
+      VALUES($1,$2,$3,$4,$5,$6,CASE WHEN $6 THEN now() ELSE NULL END,$7,$8,$9) RETURNING id`,
+      [a.titre, a.categorie, a.resume, a.contenu, a.image, a.publie, req.admin.nom, req.admin.id, a.document])).id;
+    if (a.publie && !dejaDate) { await newsletter.enqueue(id); await mobile.articlePublie(id).catch(e => console.error('Notifications :', e.code || e.name)); }
     send(res, 200, { ok: true, id });
   },
   'POST /api/admin/article/supprimer': async (req, res, d) => {
@@ -1028,8 +1031,13 @@ const mobileRoutes = {
   'GET /api/mobile/v1/reseau': 'GET /api/relais',
   'POST /api/mobile/v1/campagnes/sms/devis': 'POST /api/communications/sms/devis',
   'POST /api/mobile/v1/campagnes/sms/lancer': 'POST /api/communications/sms/lancer',
-  'POST /api/mobile/v1/campagnes/annuler': 'POST /api/mobile/campagnes/annuler'
+  'POST /api/mobile/v1/campagnes/annuler': 'POST /api/mobile/campagnes/annuler',
+  'POST /api/mobile/v1/profil/photo': 'POST /api/moi/portrait',
+  'POST /api/mobile/v1/suivre': 'POST /api/suivre',
+  'GET /api/mobile/v1/depute': 'GET /api/depute',
+  'GET /api/mobile/v1/deputes': 'GET /api/deputes'
 };
+Object.assign(routes, mobile.routes);
 
 routes['POST /api/mobile/deconnexion'] = async (req,res) => {
   const t = req.mobile && mobileToken(req);
@@ -1077,7 +1085,7 @@ http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x'), key = req.method + ' ' + url.pathname, ip = ipClient(req,TRUST_PROXY);
     req.mobile = url.pathname.startsWith('/api/mobile/v1/');
-    const route = req.mobile ? mobileRoutes[key] : key;
+    const route = req.mobile ? (mobileRoutes[key] || (mobile.routes[key] ? key : null)) : key;
     const h = route && routes[route];
     if (!h) return fail(res, 404, 'Introuvable');
     const adminRequest = url.pathname.startsWith('/api/admin/');
@@ -1096,7 +1104,7 @@ http.createServer(async (req, res) => {
       if (!/^application\/json(?:[ \t]*;|$)/i.test(req.headers['content-type'] || '')) return fail(res, 415, 'JSON requis');
       if (limited('post:' + ip, 120)) return fail(res, 429, 'Trop de requêtes, réessayez dans une minute.');
       const login = ['POST /api/login','POST /api/admin/connexion'].includes(route);
-      raw = await readBody(req, login ? 4096 : route === 'POST /api/adhesion' ? 11 * 1048576 : ['POST /api/depute/photo','POST /api/moi/portrait'].includes(route) ? 3 * 1048576 : 400000);
+      raw = await readBody(req, login ? 4096 : route === 'POST /api/adhesion' ? 11 * 1048576 : ['POST /api/depute/photo','POST /api/moi/portrait'].includes(route) ? 3 * 1048576 : route === 'POST /api/mobile/v1/messages' ? 1200000 : 400000);
       try { data = JSON.parse(raw || '{}'); if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(); } catch { return fail(res, 400, 'JSON invalide'); }
     }
     if (key === 'POST /api/social/demarrer' && limited('social:'+ip,12))
@@ -1124,4 +1132,12 @@ http.createServer(async (req, res) => {
   await purgeConnexion();
   setInterval(purgeConnexion,3600000).unref();
   setInterval(worker, WORKER_MS);
+  let pushEnCours = false;
+  setInterval(async () => {
+    if (pushEnCours) return; pushEnCours = true;
+    try { const r = await mobile.envoyerPush(); if (r.erreur) console.error('Push :', r.erreur); }
+    catch (e) { console.error('Push :', e.code || e.name); } finally { pushEnCours = false; }
+  }, 5000).unref();
+  const purgeMobile = () => mobile.purger().catch(e => console.error('Purge mobile :', e.code || e.name));
+  purgeMobile(); setInterval(purgeMobile, 3600000).unref();
 });

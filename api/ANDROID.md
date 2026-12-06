@@ -47,3 +47,29 @@ cotisation et l’attribution de crédits SMS sont deux opérations distinctes.
 Les erreurs renvoient `error`. Traiter notamment 401 (session absente ou expirée),
 402 (crédits insuffisants), 403 (autorisation), 409 (conflit) et 429 (limite,
 respecter `Retry-After`).
+
+## Application mobile React Native (iOS et Android) : routes ajoutées
+
+Même base `https://cdd.cd/api/mobile/v1` et même jeton Bearer. Code de l'application : `mobile/`.
+
+| Méthode et route | Rôle |
+| --- | --- |
+| GET `/accueil` | Tableau de bord : membre et rôle, compteurs (notifications, messages non lus, abonnés, parrainages), 5 derniers articles. |
+| GET `/articles?cat=&avant=ID&limit=` | Actualités, annonces, communiqués, magazines (`cat` : actualite, politique, visite, evenement, annonce, communique, magazine). Pagination par `suivant`. |
+| GET `/article?id=` | Un article ; `document` = lien PDF d'un magazine. |
+| POST `/appareils` | `{jeton, plateforme}` : enregistre le jeton Expo Push de l'appareil. POST `/appareils/supprimer` à la déconnexion. |
+| GET `/notifications`, POST `/notifications/lues` | Historique ; `{id}` ou `{}` pour tout marquer lu. |
+| POST `/profil/photo` | `{photo}` : remplace l'unique photo du membre (l'ancien fichier est supprimé). |
+| GET `/membres/photo?numero=` | Photo d'un membre validé (jeton requis). |
+| GET `/membres/recherche?numero=` | Recherche par numéro de membre ; `peut_ecrire` indique si une discussion est possible. |
+| GET `/conversations`, POST `/conversations` `{numero}` | Liste ; ouvre (ou retrouve) la discussion avec un membre. |
+| GET `/conversations/messages?id=&avant=` | 40 messages ; marque les messages reçus comme lus. |
+| POST `/messages` | `{conversation, texte, cle (UUID), image?}` : la même `cle` renvoyée après une coupure ne crée pas de doublon. Photo : 700 Ko maximum. |
+| GET `/messages/image?id=` | Photo d'un message, réservée aux deux participants. |
+| POST `/suivre`, GET `/depute`, GET `/deputes` | Abonnement à un député (le député reçoit une notification) et fiches. |
+
+Règles : un membre écrit aux députés et aux ambassadeurs (ou à quiconque lui a déjà écrit). 30 messages par minute, 20 nouvelles discussions par heure. Les photos de discussion sont supprimées après 90 jours (le texte reste).
+
+Notifications push : à la première publication d'un article, une notification est créée pour chaque membre validé (jamais en double) ; le serveur les envoie toutes les 5 secondes au service Expo, avec `data = {type:'article', id}` : un appui ouvre l'article dans l'application. Une notification est aussi créée pour le député à chaque nouvel abonné, et pour le destinataire d'un message (une seule non lue par discussion). Les jetons refusés par Expo (`DeviceNotRegistered`) sont supprimés.
+
+Mise en service : réappliquer `db/schema.sql` (idempotent) ; aucune variable d'environnement nouvelle.
