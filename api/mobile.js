@@ -148,8 +148,8 @@ module.exports = function createMobile({ q, q1, user, send, fail, clean, decodeF
     if (!lot.length) return { envoyes: 0 };
     const messages = [], proprietaire = [];
     for (const n of lot) for (const a of n.appareils) {
-      messages.push({ to: a.jeton, title: n.titre, body: n.corps, sound: 'default', channelId: 'cdd', badge: n.badge,
-        data: { ...n.donnees, notification: n.id }, ...(n.image ? { richContent: { image: n.image } } : {}) });
+      messages.push({ to: a.jeton, title: n.titre, body: n.corps, sound: 'default', channelId: 'cdd', badge: n.badge, priority: 'high', ttl: 86400, mutableContent: true,
+        data: { ...n.donnees, notification: n.id, ...(n.image ? { image: n.image } : {}) }, ...(n.image ? { richContent: { image: n.image } } : {}) });
       proprietaire.push(n.id);
     }
     let invalides = [];

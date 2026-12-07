@@ -620,3 +620,21 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS messages_conv_idx ON messages (conversation_id, id DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS messages_cle_uniq ON messages (expediteur_id, cle) WHERE cle IS NOT NULL;
+
+-- ====================== Notifications push du site web ======================
+CREATE TABLE IF NOT EXISTS abonnements_web (
+  id        BIGSERIAL PRIMARY KEY,
+  endpoint  TEXT NOT NULL UNIQUE CHECK (char_length(endpoint) <= 1000),
+  p256dh    TEXT NOT NULL,
+  auth      TEXT NOT NULL,
+  membre_id BIGINT REFERENCES membres(id) ON DELETE SET NULL,
+  cree_le   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  vu_le     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS diffusions_web (
+  article_id BIGINT PRIMARY KEY REFERENCES articles(id) ON DELETE CASCADE,
+  etat       TEXT NOT NULL DEFAULT 'attente' CHECK (etat IN ('attente','encours','envoye','abandonne')),
+  envoyes    INT  NOT NULL DEFAULT 0,
+  cree_le    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  debut_le   TIMESTAMPTZ
+);

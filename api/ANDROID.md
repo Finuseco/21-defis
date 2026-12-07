@@ -78,3 +78,13 @@ Mise en service : réappliquer `db/schema.sql` (idempotent) ; aucune variable d'
 
 - **Mes campagnes** : GET `/activites` (crédits, compteurs, 50 dernières campagnes), puis POST `/campagnes/sms/devis` (estimation) et POST `/campagnes/sms/lancer` avec une `cle` UUID créée à chaque modification du formulaire. POST `/campagnes/annuler` pour une campagne en cours. Visible pour les députés, ambassadeurs et présidents.
 - **Adhésion** : GET `/adhesion/options`, GET `/adhesion/branche?amb=` (vérifie l'ambassadeur), POST `/adhesion` (corps décrit plus haut). La réponse contient `numero` et `token` : l'application affiche le numéro, puis ouvre la session avec ce jeton. Le compte reste « en attente » jusqu'à la validation.
+
+## Notifications push enrichies (appli + site web)
+
+**Appli mobile** : chaque push porte le logo CDD (icône blanche `assets/notification-icon.png`, couleur #0a2470, canal `cdd`), le titre, le texte et, sur iOS, l'image (`richContent`). Application ouverte, une bannière maison (logo + image) s'affiche. Un clic ouvre la page de l'actualité (`{type:'article', id}`), y compris appli fermée. Limite : sur Android, l'image n'apparaît pas dans la barre système avec Expo Push ; elle est visible dans la bannière interne, la liste des notifications et l'article. iOS : image dans la notification = build EAS avec extension de service.
+
+**Site web (Web Push)** : bouton « Recevoir les notifications » dans le pied de page ; service worker `sw.js` à la racine (HTTPS obligatoire).
+Déploiement :
+1. `node api/webpush.js` → génère `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` ; les mettre dans l'environnement du serveur, avec `VAPID_SUBJECT` (ex. `mailto:contact@cdd.cd`).
+2. Réappliquer `db/schema.sql` (idempotent : tables `abonnements_web`, `diffusions_web`).
+3. À la publication d'un article, le worker envoie push mobile puis push web (logo, image, ouverture de `/article.html?id=N`).

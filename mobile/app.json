@@ -13,7 +13,7 @@
     "android": { "package": "cd.cdd.app", "adaptiveIcon": { "foregroundImage": "./assets/adaptive-icon.png", "backgroundColor": "#0a2470" } },
     "plugins": [
       "expo-secure-store",
-      ["expo-notifications", { "icon": "./assets/icon.png", "color": "#0a2470" }],
+      ["expo-notifications", { "icon": "./assets/notification-icon.png", "color": "#0a2470", "defaultChannel": "cdd" }],
       ["expo-image-picker", { "photosPermission": "Choisir une photo.", "cameraPermission": "Prendre une photo." }]
     ],
     "extra": { "apiUrl": "https://cdd.cd", "eas": { "projectId": "REMPLACER-PAR-L-ID-DU-PROJET-EAS" } }

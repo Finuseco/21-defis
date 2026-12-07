@@ -5,7 +5,8 @@ import Constants from 'expo-constants';
 import { api } from './api';
 
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({ shouldShowAlert: true, shouldPlaySound: true, shouldSetBadge: true })
+  /* Application ouverte : c'est notre bannière (logo, image) qui s'affiche, pas la bannière système, pour éviter le doublon. */
+  handleNotification: async () => ({ shouldShowAlert: false, shouldShowBanner: false, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: true })
 });
 
 let jetonAppareil = null;

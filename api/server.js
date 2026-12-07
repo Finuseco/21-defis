@@ -9,6 +9,7 @@ const createAdministration = require('./administration');
 const createRelais = require('./relais');
 const createRessources = require('./ressources');
 const createMobile = require('./mobile');
+const createWebPush = require('./webpush');
 const createFiche = require('./fiche');
 const createNewsletter = require('./newsletter');
 const createOAuth = require('./oauth');
@@ -166,6 +167,7 @@ const oauth = createOAuth({ env, origin:SITE_ORIGIN, q, q1, sha, cookies, send, 
 const administration = createAdministration({ q, q1, send, fail, clean, sha, connexion, cookies, provinces: PROVINCES, siteUrl: SITE_URL });
 const relais = createRelais({ q, q1, user, send, fail, clean, provinces: PROVINCES });
 const ressources = createRessources({ access: relais.access, send, fail });
+const webpush = createWebPush({ q, q1, user, send, fail, clean, limited, siteUrl: SITE_URL });
 const mobile = createMobile({ q, q1, user, send, fail, clean, decodeFile, dataDir: DATA_DIR, siteUrl: SITE_URL });
 function photoPrivee(res, name) {
   if (!name || !/^[a-f0-9]+\.(jpg|png|webp)$/.test(name)) return fail(res,404,'Photo introuvable.');
@@ -931,7 +933,7 @@ const routes = {
     else id = (await q1(`INSERT INTO articles(titre,categorie,resume,contenu,image,publie,publie_le,auteur,auteur_id,document)
       VALUES($1,$2,$3,$4,$5,$6,CASE WHEN $6 THEN now() ELSE NULL END,$7,$8,$9) RETURNING id`,
       [a.titre, a.categorie, a.resume, a.contenu, a.image, a.publie, req.admin.nom, req.admin.id, a.document])).id;
-    if (a.publie && !dejaDate) { await newsletter.enqueue(id); await mobile.articlePublie(id).catch(e => console.error('Notifications :', e.code || e.name)); }
+    if (a.publie && !dejaDate) { await newsletter.enqueue(id); await mobile.articlePublie(id).catch(e => console.error('Notifications :', e.code || e.name)); await webpush.diffusion(id).catch(e => console.error('Push web :', e.code || e.name)); }
     send(res, 200, { ok: true, id });
   },
   'POST /api/admin/article/supprimer': async (req, res, d) => {
@@ -1037,7 +1039,7 @@ const mobileRoutes = {
   'GET /api/mobile/v1/depute': 'GET /api/depute',
   'GET /api/mobile/v1/deputes': 'GET /api/deputes'
 };
-Object.assign(routes, mobile.routes);
+Object.assign(routes, mobile.routes, webpush.routes);
 
 routes['POST /api/mobile/deconnexion'] = async (req,res) => {
   const t = req.mobile && mobileToken(req);
@@ -1135,7 +1137,7 @@ http.createServer(async (req, res) => {
   let pushEnCours = false;
   setInterval(async () => {
     if (pushEnCours) return; pushEnCours = true;
-    try { const r = await mobile.envoyerPush(); if (r.erreur) console.error('Push :', r.erreur); }
+    try { const r = await mobile.envoyerPush(); if (r.erreur) console.error('Push :', r.erreur); await webpush.traiter(); }
     catch (e) { console.error('Push :', e.code || e.name); } finally { pushEnCours = false; }
   }, 5000).unref();
   const purgeMobile = () => mobile.purger().catch(e => console.error('Purge mobile :', e.code || e.name));

@@ -10,6 +10,7 @@ import { C } from './src/theme';
 import { AuthProvider, useAuth } from './src/auth';
 import { api } from './src/api';
 import { cible } from './src/push';
+import BanniereNotif from './src/components/BanniereNotif';
 import Connexion from './src/screens/Connexion';
 import Accueil from './src/screens/Accueil';
 import Actualites from './src/screens/Actualites';
@@ -47,12 +48,13 @@ function Racine() {
   const { pret, profil } = useAuth();
   const attente = useRef(null);
 
-  /* Touche sur une notification : ouvre l'article, la discussion… (même si l'application était fermée). */
+  /* Touche sur une notification : ouvre l'article, la discussion… (même si l'application était fermée), et la marque comme lue. */
+  const ouvrir = donnees => {
+    if (donnees?.notification) api('/notifications/lues', { method: 'POST', corps: { id: Number(donnees.notification) } }).catch(() => {});
+    const c = cible(donnees); if (!c) return;
+    if (navRef.isReady()) navRef.navigate(c[0], c[1]); else attente.current = c;
+  };
   useEffect(() => {
-    const ouvrir = donnees => {
-      const c = cible(donnees); if (!c) return;
-      if (navRef.isReady()) navRef.navigate(c[0], c[1]); else attente.current = c;
-    };
     Notifications.getLastNotificationResponseAsync().then(r => r && ouvrir(r.notification.request.content.data));
     const abo = Notifications.addNotificationResponseReceivedListener(r => ouvrir(r.notification.request.content.data));
     return () => abo.remove();
@@ -62,6 +64,7 @@ function Racine() {
   return (
     <NavigationContainer ref={navRef} onReady={() => { if (attente.current && profil) { navRef.navigate(...attente.current); attente.current = null; } }}>
       <StatusBar style="light" />
+      {profil ? <BanniereNotif ouvrir={ouvrir} /> : null}
       {profil ? (
         <Pile.Navigator screenOptions={entete}>
           <Pile.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
